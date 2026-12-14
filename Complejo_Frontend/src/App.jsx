@@ -16,7 +16,7 @@ import { fetchPerfil, logout } from './Redux/authSlice'
 import { cambiarIdioma, alternarTema } from './Redux/preferenciasSlice'
 import { fetchCarrito, vaciarCarrito } from './Redux/carritoSlice'
 import { fetchMisReservas, limpiarReservas } from './Redux/reservasSlice'
-import { mostrarMensaje } from './utils/pantallaMensaje'
+import PantallaMensaje from './components/ui/PantallaMensaje'
 import textos from './i18n/textos'
 
 function App() {
@@ -33,6 +33,25 @@ function App() {
   // Estados de interfaz: quedan locales porque solo los maneja App y no hace falta recordarlos
   const [espacioSeleccionado, setEspacioSeleccionado] = useState(null)
   const [isBuzonOpen, setIsBuzonOpen] = useState(false)
+  // Pantalla de paso "Bienvenido" / "Hasta pronto": { texto, accion }. La acción (cambiar de pantalla, cerrar la
+  // sesión) se hace cuando el mensaje ya tapa todo. Se guarda con setMensaje((actual) => actual || ...) para que,
+  // si el efecto que la pide se repite mientras se ve, no se arme otra.
+  const [mensaje, setMensaje] = useState(null)
+
+  // Tiempos de la pantalla de paso (iguales a la animación .pantalla-mensaje de index.css):
+  // a los 550 ms ya tapa todo y se hace la acción; a los 2200 ms terminó de desvanecerse y se quita.
+  useEffect(() => {
+    if (!mensaje) return
+    const tapada = setTimeout(() => {
+      mensaje.accion()
+      window.scrollTo(0, 0)
+    }, 550)
+    const terminada = setTimeout(() => setMensaje(null), 2200)
+    return () => {
+      clearTimeout(tapada)
+      clearTimeout(terminada)
+    }
+  }, [mensaje])
 
   // Redirección de rutas según rol y autenticación usando useNavigate y useLocation (visto en Clase 10)
   useEffect(() => {
@@ -40,7 +59,7 @@ function App() {
       // El administrador no debe ver el catálogo ni pantallas de cliente/auth
       if (location.pathname === '/login' || location.pathname === '/register') {
         // recién inicia sesión: pantalla de "Bienvenido" antes de entrar al panel
-        mostrarMensaje(textos[idioma].comun.bienvenida, () => navigate('/admin/espacios'))
+        setMensaje((actual) => actual || { texto: textos[idioma].comun.bienvenida, accion: () => navigate('/admin/espacios') })
       } else if (
         location.pathname === '/' ||
         location.pathname === '/catalogo' ||
@@ -54,7 +73,7 @@ function App() {
       // Usuario normal logueado
       if (location.pathname === '/login' || location.pathname === '/register') {
         // recién inicia sesión: pantalla de "Bienvenido" antes de entrar al catálogo
-        mostrarMensaje(textos[idioma].comun.bienvenida, () => navigate('/catalogo'))
+        setMensaje((actual) => actual || { texto: textos[idioma].comun.bienvenida, accion: () => navigate('/catalogo') })
       } else if (
         location.pathname === '/admin/espacios' ||
         location.pathname === '/admin/reservas' ||
@@ -77,12 +96,14 @@ function App() {
     }
   }, [isLogged, rolUsuario, location.pathname, navigate, idioma])
 
-  // Verifica el perfil y estado activo del usuario al iniciar sesión o cambiar de pantalla
+  // Trae el perfil cuando aparece el token: al iniciar sesión o al recargar la página con la sesión guardada.
+  // No hace falta pedirlo en cada cambio de pantalla: si el admin desactiva la cuenta, el próximo pedido con token
+  // falla con 401 y authSlice cierra la sesión (ver su addMatcher).
   useEffect(() => {
     if (token) {
       dispatch(fetchPerfil())
     }
-  }, [token, location.pathname, dispatch])
+  }, [token, dispatch])
 
   // Carga inicial del carrito y buzón cuando inicia sesión un cliente
   useEffect(() => {
@@ -106,13 +127,14 @@ function App() {
 
   // Cerrar sesión: pantalla de "Hasta pronto" y, ya tapado todo, se limpia la sesión y se va al login
   const handleLogout = () => {
-    mostrarMensaje(textos[idioma].comun.despedida, () => {
+    const cerrarSesion = () => {
       dispatch(logout()) // redux-persist guarda la sesión vacía
       dispatch(vaciarCarrito())
       dispatch(limpiarReservas())
       setIsBuzonOpen(false)
       navigate('/login')
-    })
+    }
+    setMensaje((actual) => actual || { texto: textos[idioma].comun.despedida, accion: cerrarSesion })
   }
 
   const handleToggleTema = () => {
@@ -181,6 +203,7 @@ function App() {
         <Route path="/admin/usuarios" element={<AdminUsuariosView idioma={idioma} />} />
       </Route>
     </Routes>
+      {mensaje && <PantallaMensaje texto={mensaje.texto} />}
     </div>
   )
 }

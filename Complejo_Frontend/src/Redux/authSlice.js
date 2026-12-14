@@ -14,8 +14,8 @@ export const register = createAsyncThunk('auth/register', async (datos) => {
   return data
 })
 
-// Se pide al entrar y en cada cambio de pantalla: confirma que el token guardado sigue sirviendo.
-// El segundo parámetro del thunk trae getState, para leer el token del store.
+// Se pide al iniciar sesión y al recargar la página (cuando aparece el token): trae el nombre y confirma que el
+// token guardado sigue sirviendo. El segundo parámetro del thunk trae getState, para leer el token del store.
 export const fetchPerfil = createAsyncThunk('auth/fetchPerfil', async (_, { getState }) => {
   const { data } = await axios.get(`${API_URL}/api/usuarios/me`, conToken(getState().auth.token))
   return data
@@ -83,22 +83,34 @@ const authSlice = createSlice({
         state.isLogged = true
       })
       .addCase(fetchPerfil.rejected, (state, action) => {
-        // 401 = el admin desactivó la cuenta mientras el usuario estaba logueado
-        if (action.error.message.includes('401')) {
-          state.token = ''
-          state.rol = ''
-          state.nombreUsuario = ''
-          state.isLogged = false
-          state.cuentaDesactivada = true
-        } else if (action.error.message.includes('status code')) {
-          // El back respondió con otro error (por ejemplo, el token venció: dura 24 horas): se cierra la sesión,
-          // y redux-persist guarda la sesión vacía. Si el back no respondió (está apagado) no se toca nada.
+        // El back rechazó el token guardado (por ejemplo, venció: dura 24 horas): se cierra la sesión, y
+        // redux-persist guarda la sesión vacía. Si el back no respondió (está apagado) no se toca nada.
+        // (El 401 de cuenta desactivada lo maneja el addMatcher de abajo.)
+        if (action.error.message.includes('status code') && !action.error.message.includes('401')) {
           state.token = ''
           state.rol = ''
           state.nombreUsuario = ''
           state.isLogged = false
         }
       })
+      // addMatcher es como addCase, pero en vez de una acción recibe una condición: se aplica a todas las
+      // acciones que la cumplan. Acá: cualquier thunk con token (carrito, reservas, admin...) que falle con 401.
+      // El back responde 401 solo cuando el admin desactivó la cuenta (JwtAuthFilter), así que se cierra la sesión
+      // y App vuelve al login. Se excluyen login y registro, donde 401 quiere decir datos incorrectos.
+      .addMatcher(
+        (action) =>
+          action.type.endsWith('/rejected') &&
+          action.type !== login.rejected.type &&
+          action.type !== register.rejected.type &&
+          action.error.message.includes('401'),
+        (state) => {
+          state.token = ''
+          state.rol = ''
+          state.nombreUsuario = ''
+          state.isLogged = false
+          state.cuentaDesactivada = true
+        }
+      )
   }
 })
 

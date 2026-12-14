@@ -1,17 +1,15 @@
 import React from 'react'
-import { useNavigate, useLocation } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { useDispatch, useSelector } from 'react-redux'
 import CarritoItem from './CarritoItem'
 import CarritoHeader from './CarritoHeader'
 import CarritoFooter from './CarritoFooter'
 import textos from '../../i18n/textos'
 import { cerrarCarrito, eliminarDelCarrito } from '../../Redux/carritoSlice'
-import { fundirYNavegar } from '../../utils/fundido'
 import './CarritoDrawer.css'
 
 function CarritoDrawer({ idioma }) {
   const navigate = useNavigate()
-  const { pathname } = useLocation()
   const dispatch = useDispatch()
   const { data: carritoData, abierto, errorEliminar } = useSelector((state) => state.carrito)
   const t = textos[idioma].carrito
@@ -30,14 +28,10 @@ function CarritoDrawer({ idioma }) {
   }
 
   const handleIrACheckout = () => {
-    // desde el recorrido 3D se pasa al checkout con un fundido (el panel se cierra recién al cambiar de pantalla)
-    if (pathname === '/mapa-3d') {
-      fundirYNavegar(navigate, '/checkout', () => dispatch(cerrarCarrito()))
-      return
-    }
     dispatch(cerrarCarrito())
     navigate('/checkout')
   }
+
 
   return (
     // siempre montado: al abrir y cerrar el panel se desliza desde la derecha (ver CarritoDrawer.css)

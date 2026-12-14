@@ -1,29 +1,11 @@
-// Dibuja en un canvas una copia de la parte visible de la página (fondo, fotos, ornamentos, textos y botones)
-// para usarla como textura del póster del cartel. Se lee la posición real de cada elemento en pantalla.
-// Se usa al final de la transición, cuando la página real se desvanece y queda solo el póster.
+// Dibuja en un canvas una "foto" de la página que se ve encima del mapa (fondo, fotos, ornamentos, textos y
+// botones), para usarla como textura del póster del cartel. Así, en la transición, la página "es" el póster.
+//
+// Solo LEE la página: la posición de cada elemento (getBoundingClientRect) y su estilo (getComputedStyle).
+// No agrega, saca ni cambia nada de lo que se ve. El canvas es un OffscreenCanvas, que vive en memoria y nunca
+// se agrega a la página; las copias de los SVG también son sueltas (solo se usan para convertirlas en imagen).
 
-const ESCALA = 1.5
-
-// Copia de la página que se estaba viendo al tocar "Recorrido virtual" (para mostrarla como póster).
-// Es una copia del HTML (sin React): se ve igual porque usa las mismas clases y el mismo CSS.
-let captura = null
-
-// Se copia todo lo que se ve (barra, página y pie), porque el mapa ocupa la ventana entera
-export function capturarPagina() {
-  const app = document.querySelector('.app')
-  if (!app || app.querySelector('.mapa3d-pagina')) return
-  const copia = document.createElement('div')
-  for (const hijo of app.children) copia.appendChild(hijo.cloneNode(true))
-  captura = { copia, arriba: -window.scrollY, ruta: window.location.pathname + window.location.search }
-}
-
-export function leerCaptura() {
-  return captura
-}
-
-export function olvidarCaptura() {
-  captura = null
-} // más resolución que la pantalla, para que el póster se vea nítido de cerca
+const ESCALA = 1.5 // más resolución que la pantalla, para que el póster se vea nítido de cerca
 
 // Carga una imagen pidiéndola con permiso CORS (si no, el canvas queda "manchado" y no se puede usar como textura)
 function cargarImagen(src, cors = true) {
@@ -162,9 +144,7 @@ function dibujarTexto(ctx, nodo, colorDegrade) {
 
 export async function dibujarPoster(raiz) {
   const caja = raiz.getBoundingClientRect()
-  const lienzo = document.createElement('canvas')
-  lienzo.width = Math.round(caja.width * ESCALA)
-  lienzo.height = Math.round(caja.height * ESCALA)
+  const lienzo = new OffscreenCanvas(Math.round(caja.width * ESCALA), Math.round(caja.height * ESCALA))
   const ctx = lienzo.getContext('2d')
   ctx.scale(ESCALA, ESCALA)
   ctx.translate(-caja.left, -caja.top)

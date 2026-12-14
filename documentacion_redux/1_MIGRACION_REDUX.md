@@ -122,7 +122,7 @@ export const login = createAsyncThunk('auth/login', async (datos) => {
 
 Más tarde se le agregaron dos cosas siguiendo el mismo esquema:
 - **`abrirAlAgregar` y `avisoMapa`:** en el recorrido virtual el carrito no se abre al agregar; aparece un ícono de aviso.
-- **Volver a pedir el carrito cada 20 segundos** (`MainLayout`): el back saca los ítems vencidos, así que desaparecen solos.
+- **Volver a pedir el carrito al abrir el panel y al entrar al checkout:** el back saca los ítems vencidos cada vez que se lo pide. (Antes se pedía cada 20 segundos; se sacó, ver 7.4.)
 
 ### Ejemplo 3: estado local contra estado global (`AdminEspacioRow.jsx`)
 
@@ -226,7 +226,7 @@ La profesora marcó tres problemas. Así se resolvieron, con lo visto en clase.
   - El idioma y el tema pasaron de `useState` en `App` a un slice nuevo, `preferenciasSlice` (`cambiarIdioma`, `alternarTema`), para que se persistan igual que la sesión.
   - Se sacó todo el `localStorage` manual: el efecto de `App` que borraba el token, los `setItem` de los thunks y los `removeItem` del cierre de sesión. Al hacer `logout`, redux-persist guarda la sesión vacía solo.
   - El token ahora se lee del store: cada thunk usa `getState` (segundo parámetro del thunk) y se lo pasa a `conToken(token)`. `subirImagen`, que no es un thunk, recibe el token del componente.
-  - Si el back rechaza el token guardado (venció o es inválido), `fetchPerfil.rejected` cierra la sesión. Si el back está apagado, no se toca nada.
+  - Si el back rechaza el token guardado (venció o es inválido), `fetchPerfil.rejected` cierra la sesión. Si el back está apagado, no se toca nada. `fetchPerfil` corre solo cuando aparece el token (al iniciar sesión o al recargar), ver 7.4.
 - **Lo que no se persiste:** el carrito y las reservas viven en el back. Cuando hay sesión, `App` los vuelve a pedir.
 - **Detalle técnico:** el `middleware` del store ignora las acciones internas de redux-persist (`FLUSH`, `REHYDRATE`, `PERSIST`, etc.), porque llevan funciones y Redux Toolkit avisaría que no son serializables. El almacenamiento se importa de `redux-persist/es/storage` (la versión de módulos que entiende Vite).
 
@@ -244,3 +244,23 @@ La profesora marcó tres problemas. Así se resolvieron, con lo visto en clase.
 - **Por qué el estado quedó en la vista:** el motor y la interfaz tienen que ponerse de acuerdo (si se abre el menú, el motor se pausa; si se elige un lugar, se suelta el mouse). Con el estado en el padre común hay un solo lugar que decide, y los hijos solo reciben props.
 - El detalle de cada componente está en `4_GUION_RECORRIDO_VIRTUAL.md`, Parte 1b.
 
+### 7.4 Pedidos de más y DOM manipulado a mano
+
+Después de las tres correcciones revisamos otras dos cosas parecidas.
+
+**Pedidos que se repetían sin necesidad**
+- **Perfil:** `App` despachaba `fetchPerfil()` en cada cambio de pantalla, para enterarse si el admin había desactivado la cuenta. Ahora corre solo cuando aparece el token (dependencias `[token, dispatch]`).
+- **Cómo se detecta ahora la cuenta desactivada:** el back responde **401** a cualquier pedido con el token de una cuenta desactivada. En `authSlice` hay un `addMatcher` que escucha **todas** las acciones `rejected` de cualquier slice (menos `login` y `register`). Si el error es 401, cierra la sesión y marca `cuentaDesactivada`. App ve el aviso y manda al login.
+  - *"`addMatcher` es como `addCase`, pero en vez de una acción recibe una condición. Así `authSlice` se entera de un 401 en el carrito, en las reservas o donde sea, sin que cada slice tenga que avisarle."*
+- **Carrito:** `MainLayout` lo pedía cada 20 segundos con `setInterval`. Ahora se pide al abrir el panel y al entrar al checkout, que es cuando hay que mostrarlo al día. Agregar y eliminar ya devuelven el carrito actualizado.
+
+**DOM manipulado a mano**
+- **Qué pasaba:** algunas transiciones creaban elementos con `document.createElement`, los agregaban con `appendChild` y les cambiaban `element.style`. La profesora marcó que en React eso no se hace: lo que se ve tiene que salir del estado.
+- **Qué se hizo:**
+  - `utils/pantallaMensaje.js` → componente `components/ui/PantallaMensaje.jsx`. App guarda `mensaje` en un `useState` y la animación es un `@keyframes`.
+  - `utils/fundido.js` y `components/ui/LinkFundido.jsx` → borrados. Los links son `Link` comunes, y cada pantalla aparece con un fundido CSS: `MainLayout` envuelve el `<Outlet />` en un `div` con `key={pathname}`.
+  - Transición del recorrido (la página se mete en el cartel de la entrada): antes, al hacer clic en "Recorrido virtual", `capturarPagina()` clonaba el HTML de la página con `cloneNode` y lo agregaba con `appendChild`, y en cada cuadro se le cambiaba `poster.style`. Ahora la hace el componente `components/mapa3d/TransicionPoster.jsx`: recibe el catálogo como `children` (un componente de React, no una copia) y lo mueve con el atributo `style` del JSX, calculado desde un estado (`marco`) que el motor actualiza en cada cuadro. `posterPagina.js` quedó solo para sacarle la foto a la página para el póster: lee posiciones y estilos, no cambia nada.
+  - Al volver del mapa se navega con `state: { desdeMapa: true }`, para que `MainLayout` no le sume el fundido de entrada al catálogo.
+  - `CatalogoView`: `document.getElementById('espacios')` → `useRef`.
+  - `Mapa3DView`: `document.pointerLockElement` → `motor.estaBloqueado()`. El motor es el dueño del canvas, así que la pregunta va a él.
+- **Lo que queda y por qué está bien:** `document.getElementById('root')` en `main.jsx` (es donde React se monta) y el `<div ref={contenedorRef}>` donde Three.js pone su canvas. Así se integra una librería que no es de React: React crea el contenedor y le pasa la referencia.

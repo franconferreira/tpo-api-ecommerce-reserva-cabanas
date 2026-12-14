@@ -166,8 +166,9 @@ export function iniciarMapa(contenedor, opciones = {}) {
   document.addEventListener('pointerlockchange', alCambiarBloqueo)
   lienzo.addEventListener('click', alHacerClic)
 
-  // Transición: la cámara arranca pegada al póster (que cubre justo la pantalla) y retrocede hasta la persona.
-  // alMover(rect, avance) da en cada cuadro el rectángulo del póster en pantalla (px), para acompañarlo con la página
+  // Transición de entrada: la cámara arranca pegada al póster (que cubre justo la pantalla) y retrocede hasta la
+  // persona. alTerminar() avisa cuando llegó. (alMover(rect, avance), opcional, da en cada cuadro el rectángulo del
+  // póster en pantalla, en px.)
   let transicion = null
   let vuelta = null
   let fundidoPoster = null // póster nuevo apareciendo encima del anterior
@@ -201,7 +202,7 @@ export function iniciarMapa(contenedor, opciones = {}) {
     camara.position.lerpVectors(t.desde, t.hasta, avance)
     camara.rotation.set(0, CARTEL.giro, 0)
     camara.updateMatrixWorld()
-    t.alMover(rectPoster(), avance)
+    if (t.alMover) t.alMover(rectPoster(), avance)
     if (lineal >= 1) {
       transicion = null
       t.alTerminar()
@@ -214,9 +215,8 @@ export function iniciarMapa(contenedor, opciones = {}) {
     const dt = Math.min(0.05, (ahora - antes) / 1000)
     antes = ahora
     // caminar hacia donde se mira (solo el giro), probando cada eje por separado para deslizar contra las paredes
-    // vuelta a la página: la cámara se acerca al póster hasta que lo cubre justo (la página reaparece encima)
-    // Primero la persona se para de frente al cartel (sin la página encima); después la cámara se acerca derecho
-    // al póster y la página aparece siguiéndolo (así el póster se ve siempre de frente, sin deformarse)
+    // vuelta a la página: primero la persona se para de frente al cartel; después la cámara se acerca derecho al
+    // póster hasta que lo cubre justo (así el póster se ve siempre de frente, sin deformarse)
     if (vuelta) {
       const suaveVuelta = (x) => (x < 0.5 ? 2 * x * x : 1 - (-2 * x + 2) ** 2 / 2)
       const t = ahora - vuelta.inicio
@@ -233,7 +233,7 @@ export function iniciarMapa(contenedor, opciones = {}) {
       camara.position.lerpVectors(vuelta.frentePos, vuelta.hastaPos, avance)
       camara.quaternion.copy(vuelta.hastaQuat)
       camara.updateMatrixWorld()
-      vuelta.alMover(rectPoster(), avance)
+      if (vuelta.alMover) vuelta.alMover(rectPoster(), avance)
       if (lineal >= 1 && !vuelta.terminada) {
         vuelta.terminada = true
         vuelta.alTerminar()
@@ -358,7 +358,11 @@ export function iniciarMapa(contenedor, opciones = {}) {
       pausado = valor
       for (const k of Object.keys(teclas)) teclas[k] = false
     },
-    // textura del póster (un canvas dibujado parecido a la página). Con `fundido`, la nueva aparece de a poco encima
+    // si el navegador tiene tomado el mouse (pointer lock) para este mapa
+    estaBloqueado() {
+      return bloqueado()
+    },
+    // textura del póster (un canvas con la foto de la página, ver posterPagina.js). Con `fundido`, la nueva aparece de a poco encima
     // de la anterior (al cambiar entre día y noche), en una copia del póster apenas delante
     setPoster(lienzo, fundido = false) {
       const textura = new THREE.CanvasTexture(lienzo)

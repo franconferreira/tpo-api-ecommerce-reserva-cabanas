@@ -32,9 +32,11 @@ function CheckoutResumen({ idioma }) {
   const descuentoPack = carritoData.descuentoPackPorcentaje ? carritoData.descuentoPackPorcentaje : 0
   const total = carritoData.total ? carritoData.total : 0
 
-  // Al entrar a la pantalla se borra el error de un checkout anterior
+  // Al entrar a la pantalla se borra el error de un checkout anterior y se pide el carrito al día
+  // (el back saca los espacios cuya reserva temporal de 10 minutos ya venció)
   useEffect(() => {
     dispatch(limpiarErroresCarrito())
+    dispatch(fetchCarrito())
   }, [dispatch])
 
   // Si el checkout falla (por ejemplo, porque venció la reserva temporal de algún espacio), se vuelve a pedir el

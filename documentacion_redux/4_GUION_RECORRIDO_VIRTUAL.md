@@ -13,7 +13,7 @@
 *"El recorrido virtual es una pantalla más de React (`/mapa-3d`). React se encarga de lo que es interfaz: el menú, los avisos, los botones, el carrito y los datos de los espacios, que salen del store de Redux. El dibujo 3D lo hace la librería **Three.js**, que dibuja en un `<canvas>`. Para no mezclar las dos cosas, todo lo de Three.js está en la carpeta `src/mapa3d/`, en archivos de JavaScript común sin React, y la vista solo le habla a través de un objeto 'motor' con métodos."*
 
 ```
-NavCliente / CatalogoView ──clic──> capturarPagina()   (copia la página que se estaba viendo)
+NavCliente / CatalogoView ──<Link to="/mapa-3d">──┐
         │
         ▼
 App.jsx  ruta /mapa-3d ──> Mapa3DView.jsx   (React: estado del recorrido, conexión con el motor, Redux)
@@ -32,7 +32,8 @@ App.jsx  ruta /mapa-3d ──> Mapa3DView.jsx   (React: estado del recorrido, co
          cosa: datos)                         casa)            para que ande rápido)
 
   motorMapa también usa: cielo.js (sol, luna, nubes, estrellas) y sonido.js (Web Audio)
-  Mapa3DView también usa: posterPagina.js (dibuja la página en el cartel) y utils/fundido.js
+  Mapa3DView también usa: components/mapa3d/TransicionPoster.jsx (la página que "es" el póster) y
+                          posterPagina.js (le saca una foto a la página para el póster)
 ```
 
 **Reparto de tareas en una frase:** `plano.js` dice *dónde* va cada cosa, `relieve.js` dice *a qué altura*, `escenaMapa.js` lo *construye*, `motorMapa.js` lo *hace andar* y `Mapa3DView.jsx` lo *conecta con el sitio*.
@@ -43,8 +44,8 @@ App.jsx  ruta /mapa-3d ──> Mapa3DView.jsx   (React: estado del recorrido, co
 
 ### `components/layout/NavCliente.jsx` y `views/CatalogoView.jsx`
 - **Qué hacen (en esta parte):** tienen el `<Link to="/mapa-3d">` "Recorrido virtual" (en la barra es un botón flotante, `.nav-recorrido`).
-- El `onClick` llama a **`capturarPagina()`** (de `posterPagina.js`) antes de cambiar de ruta: guarda una copia de lo que se estaba viendo, para que esa misma página sea la que aparece en el cartel de la entrada.
-- *"Por eso, cuando entrás, la página parece achicarse y meterse en el cartel: es una copia de la página que estabas mirando."*
+- Es un `Link` común: no hace nada especial antes de cambiar de ruta.
+- *"Antes, al hacer clic, se copiaba el HTML de la página a mano para meterlo en el cartel. Lo sacamos porque era manipular el DOM. Ahora el recorrido dibuja el catálogo como un componente más (ver `TransicionPoster`)."*
 
 ### `App.jsx`
 - **Qué hace (en esta parte):** declara la ruta `/mapa-3d` y le pasa a `Mapa3DView` las props: `idioma`, `setIdioma`, `tema`, `onToggleTema`, `onLogout`, `onAbrirDetalle`, `detalleAbierto` (es `espacioSeleccionado !== null`).
@@ -81,36 +82,34 @@ App.jsx  ruta /mapa-3d ──> Mapa3DView.jsx   (React: estado del recorrido, co
 ### Estado local (`useState`)
 | Estado | Qué guarda |
 |---|---|
-| `fase` | `'poster'` (transición de entrada), `'libre'` (recorriendo) o `'vuelta'` (volviendo a la página) |
+| `fase` | `'cargando'` (se arma el mapa y se ve el catálogo), `'entrada'` (la cámara retrocede desde el póster), `'libre'` (recorriendo) o `'vuelta'` (volviendo a la página) |
 | `menu` | si el menú de pausa (Escape) está abierto |
 | `aerea`, `aereaLista` | vista aérea pedida / la cámara ya llegó arriba (recién ahí se muestran los botones) |
 | `silencio` | sonido apagado (tecla M) |
 | `cerca` | la construcción en cuyo frente está la persona (para el aviso "E Ver detalle") |
 | `verCasa` | panel con la lista de habitaciones de la casa principal |
-| `captura` | la copia de la página tomada al hacer clic en "Recorrido virtual" |
 | `[, setTamano]` | solo para volver a dibujar si cambia el tamaño de la ventana (reubica los botones de la vista aérea) |
 
 ### Referencias (`useRef`)
 *"`useRef` guarda un valor que sobrevive entre renders pero que, al cambiar, **no** vuelve a dibujar el componente. También sirve para tener a mano un elemento del DOM, como el `<div>` donde Three.js pone su canvas."*
 - `contenedorRef`: el `<div>` donde se monta el canvas 3D.
-- `posterRef`: el `<div>` con la página que se ve durante las transiciones.
 - `motorRef`: el objeto que devuelve `iniciarMapa` (para llamar a sus métodos desde los botones).
-- `elegirRef`, `temaRef`: el motor guarda las funciones del primer render; con una ref siempre usa la versión actual.
+- `elegirRef`, `temaRef`: el motor y el efecto de armado guardan los valores del primer render; con una ref siempre usan la versión actual.
 - `liberandoRef`: marca que el mapa soltó el mouse a propósito (al inspeccionar o en la vista aérea), para no abrir el menú en ese caso.
-- `menuAbiertoEn`, `temaAnterior`, `inspeccionAnterior`: valores anteriores para comparar.
+- `menuAbiertoEn`, `inspeccionAnterior`: valores anteriores para comparar.
 
 ### Efectos (`useEffect`)
-1. **Armar y desarmar el motor** (`[]`, solo al montar): espera 120 ms para que primero se pinte la página, llama a `iniciarMapa(...)`, pone día o noche, dibuja el póster y arranca la transición de entrada. El `return` llama a `motor.destruir()`.
+1. **Armar y desarmar el motor** (`[]`, solo al montar): espera 120 ms para que primero se pinte el catálogo, llama a `iniciarMapa(...)`, pone día o noche y pasa a `fase = 'entrada'`. Desde ahí sigue `TransicionPoster`. El `return` llama a `motor.destruir()`.
    *"Es el mismo patrón que vimos para el GET al montar, pero acá lo que se 'trae' es la escena 3D, y el desmontaje la libera para no dejar el canvas, los eventos y el sonido andando."*
-2. **Cambio de tema** (`[tema, fase]`): `motor.setNoche(...)` y redibuja el póster del cartel con los colores nuevos (con fundido).
+2. **Cambio de tema** (`[tema]`): `motor.setNoche(...)`.
 3. **Pausa** (`[pausa]`): `motor.setPausa(pausa)`. Hay pausa durante la transición, con el menú, inspeccionando o en la vista aérea.
 4. **Volver a tomar el mouse al cerrar un detalle** (`[inspeccionando, aerea]`).
 5. **Teclas de la vista** (Escape, C, F, M): se agrega el `keydown` y se saca en la limpieza.
 6. **`blur`**: si se hace clic fuera de la ventana mientras se recorre, aparece el menú de pausa.
 7. **`resize`**: actualiza `setTamano`.
-8. **Vuelta a la página** (`[fase, captura, navigate]`): cuando `fase === 'vuelta'`, llama a `motor.empezarVuelta(...)` y al terminar navega a la ruta de la captura (o a `/catalogo`).
+(La entrada, la vuelta y el redibujo del póster están en `TransicionPoster`, ver Parte 1b.)
 
-Además hay un **`useLayoutEffect`**: es como `useEffect`, pero corre **antes de que el navegador pinte**. Se usa para poner el fondo del sitio y la copia de la página en el `<div>` del póster sin que se vea un parpadeo.
+*"La vista no toca el DOM: no hay `document.querySelector`, ni `element.style`, ni `appendChild`. Lo que cambia en pantalla sale del estado (`fase`, `menu`, etc.), de clases CSS y del atributo `style` del JSX. Para saber si el mouse está tomado se le pregunta al motor (`motor.estaBloqueado()`), que es el dueño del canvas."*
 
 ### Métodos
 - `inspeccionar()`: suelta el mouse sin abrir el menú.
@@ -127,7 +126,7 @@ Además hay un **`useLayoutEffect`**: es como `useEffect`, pero corre **antes de
 
 ### Lo que dibuja (JSX)
 - `.mapa3d-lienzo`: el `<div>` del canvas.
-- `.mapa3d-poster`: la página copiada (o el catálogo si se entró escribiendo la dirección).
+- `<TransicionPoster>` con la barra (`Navigation`) y el catálogo (`CatalogoView`) como children: la página que en la transición "es" el póster.
 - `.mapa3d-mira`: el puntito del centro de la pantalla (lo que está ahí es lo que se elige con el clic).
 - Y los componentes de la Parte 1b, cada uno con su condición.
 
@@ -144,9 +143,24 @@ Además hay un **`useLayoutEffect`**: es como `useEffect`, pero corre **antes de
 | `AyudaControles` | `fase === 'libre'` | `idioma` | la lista de teclas |
 | `BotonCarritoMapa` | `fase === 'libre' && avisoCarrito` | `idioma`, `onAbrir` | ícono con un punto cuando se agregó algo al carrito |
 | `DestinosAereos` | `aerea && aereaLista && !menu` | `idioma`, `proyectar`, `onElegir` | un botón sobre el galpón, la casa y las cabañas; `proyectar` (del motor) pasa el punto 3D a una posición en la pantalla |
-| `MenuPausa` | `fase === 'libre' && menu` | `idioma`, `setIdioma`, `tema`, `onToggleTema`, `onLogout`, `silencio`, `onSeguir`, `onCambiarSonido`, `onAbrirCarrito` | el menú de Escape. Lee del store `isLogged` y la cantidad del carrito, y navega con `fundirYNavegar` |
+| `MenuPausa` | `fase === 'libre' && menu` | `idioma`, `setIdioma`, `tema`, `onToggleTema`, `onLogout`, `silencio`, `onSeguir`, `onCambiarSonido`, `onAbrirCarrito` | el menú de Escape. Lee del store `isLogged` y la cantidad del carrito, y navega con `navigate` |
 | `AvisoCercania` | `cerca && !pausa` | `idioma`, `cerca`, `espacio`, `onElegir` | nombre, precio y botón "E Ver detalle" (o "Volver a la página" frente al cartel) |
 | `PanelCasa` | `verCasa` | `idioma`, `espacios`, `onAbrirDetalle`, `onCerrar` | la lista de habitaciones y el salón de la casa principal |
+| `TransicionPoster` | siempre (invisible mientras se recorre) | `motorRef`, `fase`, `setFase`, `tema`, `idioma`, `children` | la transición entre el sitio y el mapa (ver abajo) |
+
+### `TransicionPoster.jsx`: la página "es" el póster
+*"Al entrar, la página que estabas viendo se achica y se mete en el cartel de la entrada. Al volver, la cámara se acerca al cartel y la página crece hasta ocupar la pantalla."*
+- **children:** la barra y el catálogo, que le pasa `Mapa3DView`. Son componentes de React comunes, no una copia del HTML.
+- **Estado `marco`:** `{ rect, opacidad }`. `rect` es el rectángulo del póster en la pantalla, en píxeles; `null` es pantalla completa.
+- **Lo que dibuja:** `<div className="mapa3d-poster" style={...}>`. Con `rect`, el `style` lleva `transform: translate(x, y) scale(ancho / ventana, alto / ventana)` y la opacidad.
+- **Efectos:**
+  1. **Entrada** (`fase === 'entrada'`): `dibujarPoster(posterRef.current)` le saca una foto a la página y se la pasa al motor (`setPoster`). Después llama a `motor.empezarTransicion({ alMover, alTerminar })`.
+     - `alMover(rect, avance)`: en cada cuadro guarda en `marco` dónde está el póster; la página se desvanece en la segunda mitad.
+     - `alTerminar()`: la deja invisible, pasa a `fase = 'libre'` y toma el mouse.
+  2. **Vuelta** (`fase === 'vuelta'`): `motor.empezarVuelta(...)`. La página aparece siguiendo al póster y, al cubrir la pantalla, navega a `/catalogo` con `state: { desdeMapa: true }`. Así `MainLayout` no le pone el fundido de entrada y el cambio no se nota.
+  3. **Tema o idioma** mientras se recorre: nueva foto de la página para el póster, que aparece con un fundido.
+- *"¿No es pesado hacer `setMarco` 60 veces por segundo? Solo se vuelve a dibujar este `div`. El catálogo llega como `children`: es el mismo elemento de antes, así que React no lo vuelve a dibujar."*
+- *"El único lugar que lee la página es `dibujarPoster`: mide dónde está cada cosa para dibujarla en el canvas. Leer no cambia nada de lo que se ve."*
 
 ### `mapa3d/espaciosMapa.js` (JavaScript, sin React)
 - `DESTINOS`: los tres lugares donde se puede aparecer desde la vista aérea.
@@ -193,7 +207,7 @@ Además hay un **`useLayoutEffect`**: es como `useEffect`, pero corre **antes de
 - `alMover(e)`: con el movimiento del mouse cambia `giro` (izquierda/derecha) e `inclinacion` (arriba/abajo, con un límite).
 - `bloquear()`: pide el **Pointer Lock** (el navegador esconde el cursor y lo deja girar sin salirse de la ventana; Escape lo suelta).
 - `alHacerClic()`: si el mouse no está tomado, lo toma; si ya lo está, tira un **rayo** (`Raycaster`) desde el centro de la pantalla y se fija qué toca: el póster o una construcción.
-- `rectPoster()`: calcula dónde está el póster en la pantalla (en píxeles), para que la página copiada lo acompañe en las transiciones.
+- `rectPoster()`: calcula dónde está el póster en la pantalla (en píxeles), para que la página lo acompañe en las transiciones (se lo pasa a `alMover`).
 - `moverTransicion(ahora)`: mueve la cámara desde pegada al póster hasta la persona, con una curva suave.
 - **`cuadro(ahora)`**: el bucle principal. Se llama unas 60 veces por segundo con `requestAnimationFrame` y en cada vuelta:
   1. si hay transición o vuelta, solo mueve la cámara;
@@ -215,9 +229,10 @@ Además hay un **`useLayoutEffect`**: es como `useEffect`, pero corre **antes de
 | `setAerea(valor)` | sube a la vista aérea o vuelve a la persona |
 | `irA(x, z, mira)` | aparece en ese lugar, mirando hacia el punto `mira` |
 | `proyectar(x, y, z)` | posición en pantalla de un punto del mapa (para poner los botones encima) |
+| `estaBloqueado()` | si el navegador tiene tomado el mouse para este mapa (la vista lo usa con Escape, en vez de leer `document.pointerLockElement`) |
 | `setPoster(lienzo, fundido)` | pone un canvas como imagen del póster; con `fundido`, el nuevo aparece de a poco encima del anterior |
-| `empezarTransicion({ alMover, alTerminar })` | transición de entrada (del póster a la persona) |
-| `empezarVuelta({ alMover, alTerminar })` | al revés, en dos etapas: se para frente al cartel y después se acerca al póster |
+| `empezarTransicion({ alMover, alTerminar })` | transición de entrada (del póster a la persona). `alMover(rect, avance)` en cada cuadro, `alTerminar()` al llegar |
+| `empezarVuelta({ alMover, alTerminar })` | al revés, en dos etapas: se para frente al cartel y después se acerca al póster hasta cubrir la pantalla |
 | `setNoche(noche)` | pasa al día o a la noche. La primera vez es directo; después el cielo gira siempre hacia adelante hasta la posición nueva (unos 2 s), pasando por el atardecer |
 | `destruir()` | frena el bucle, cierra el sonido, saca los eventos y libera la memoria de la placa de video |
 
@@ -317,12 +332,10 @@ Además hay un **`useLayoutEffect`**: es como `useEffect`, pero corre **antes de
 
 ---
 
-## Parte 6: El póster del cartel — `mapa3d/posterPagina.js`
+## Parte 6: La foto de la página para el póster — `mapa3d/posterPagina.js`
 
-*"El cartel de la entrada muestra la página desde la que entraste. Para eso hay que convertir el HTML en una imagen, porque Three.js solo puede pegar imágenes sobre una superficie."*
-- `capturarPagina()`: se llama en el clic de "Recorrido virtual". Clona los hijos de `.app` (barra, página y pie) y guarda la ruta y cuánto se había bajado (`arriba`).
-- `leerCaptura()` / `olvidarCaptura()`: la vista la lee una vez y la borra.
-- `dibujarPoster(raiz)` (asíncrona): recorre los elementos de `raiz`, lee su posición con `getBoundingClientRect()` y su estilo con `getComputedStyle()`, y los vuelve a dibujar en un `<canvas>`:
+*"Three.js solo puede pegar imágenes sobre una superficie. Para que el póster muestre la página, hay que convertirla en una imagen."*
+- `dibujarPoster(raiz)` (asíncrona): recorre los elementos de `raiz` (la página de `TransicionPoster`), lee su posición con `getBoundingClientRect()` y su estilo con `getComputedStyle()`, y los vuelve a dibujar en un canvas:
   1. el fondo con el degradé del tema;
   2. las cajas (fondo y borde);
   3. las fotos;
@@ -330,6 +343,7 @@ Además hay un **`useLayoutEffect`**: es como `useEffect`, pero corre **antes de
   5. los textos, renglón por renglón.
 
   Devuelve el canvas, que el motor usa como textura (`setPoster`).
+- **Solo lee la página.** El canvas es un `OffscreenCanvas`, que vive en memoria y nunca se agrega a la página. Las copias de los SVG son sueltas: se arman solo para pasarlas a imagen.
 - Funciones de apoyo: `cargarImagen`, `dibujarCubriendo` (recorta como `object-fit: cover`), `recortador`, `contorno` (respeta el `border-radius`), `aDataUrl`, `svgSuelto`, `dibujarTexto`.
 
 ---
@@ -366,21 +380,27 @@ Además hay un **`useLayoutEffect`**: es como `useEffect`, pero corre **antes de
 
 ---
 
-## Parte 8: Transiciones del sitio (las usa el recorrido)
+## Parte 8: Transiciones del sitio (sin tocar el DOM)
 
-### `utils/fundido.js`
-- `fundirYNavegar(navigate, ruta, antes, duracion = 420)`: una capa con el fondo del sitio aparece de a poco, se cambia de ruta por debajo y la capa se va. `antes` es una función opcional que corre justo antes de navegar (por ejemplo, cerrar el carrito). Se usa en los botones del menú del recorrido y para pasar al checkout.
-- `cruzarYNavegar(navigate, ruta, duracion = 450)`: fundido cruzado. Copia lo que se ve, cambia de ruta enseguida y la copia se desvanece encima. Desde el recorrido no se usa, porque el canvas 3D no se puede copiar así.
+*"Todas las transiciones son CSS más estado de React. Ningún archivo crea elementos con `document.createElement` ni les cambia el estilo a mano."*
 
-### `components/ui/LinkFundido.jsx`
-- **Props:** `to`, `onClick` y el resto (se le pasan al `<Link>`).
-- **Método:** `alHacerClic(e)`: si es un clic normal, hace `e.preventDefault()` y usa `cruzarYNavegar`. Con Ctrl o Cmd (otra pestaña), o si ya se está en esa ruta, funciona como un `Link` común.
+### Fundido de entrada de cada pantalla — `components/layout/MainLayout.jsx`
+- El contenido de la ruta (`<Outlet />`) va dentro de `<div key={pathname} className="pagina con-fundido">`.
+- Al cambiar de ruta cambia la `key`, React crea un `div` nuevo y la animación CSS `pagina-aparece` (de opacidad 0 a 1) vuelve a correr.
+- En el mapa y al volver de él (`state.desdeMapa`) no lleva `con-fundido`: ahí la transición es la del póster.
+- *"Es el mismo uso de `key` que en las listas: le dice a React cuál elemento es cuál. Si la key cambia, es otro elemento."*
 
-### `utils/pantallaMensaje.js`
-- `mostrarMensaje(texto, accion)`: la pantalla de "Bienvenido" / "Hasta pronto". Aparece, ejecuta `accion` por debajo (el cambio de pantalla o el logout) y se desvanece. La variable `enCurso` evita que se arme dos veces.
+### Pantalla "Bienvenido" / "Hasta pronto" — `components/ui/PantallaMensaje.jsx`
+- **Prop:** `texto`. Solo dibuja la pantalla (título y dos rinceaux del sprite de ornamentos).
+- La maneja **App**: estado `mensaje` (`{ texto, accion }` o `null`) y un `useEffect` con `[mensaje]`:
+  - a los 550 ms (cuando ya tapa todo) corre `accion()`, que es el cambio de pantalla o el cierre de sesión;
+  - a los 2200 ms la quita (`setMensaje(null)`);
+  - el `return` limpia los dos `setTimeout`.
+- La animación (aparece, queda, se va) es un `@keyframes` en `index.css` con la misma duración.
+- `setMensaje((actual) => actual || {...})`: si ya hay un mensaje en pantalla, no se arma otro.
 
 ### `components/carrito/CarritoDrawer.jsx` (en esta parte)
-- En `handleIrACheckout`, si se está en `/mapa-3d`, va al checkout con `fundirYNavegar` y cierra el panel recién al cambiar de pantalla.
+- `handleIrACheckout`: `dispatch(cerrarCarrito())` y `navigate('/checkout')`. El checkout aparece con el fundido de entrada de las pantallas.
 
 ### `Redux/carritoSlice.js` (en esta parte)
 - `abrirAlAgregar` (true por defecto) y `avisoMapa`. Al agregar al carrito (`fulfilled`): si `abrirAlAgregar` es true, abre el panel; si no, prende `avisoMapa`.
@@ -428,6 +448,9 @@ Es la Pointer Lock API del navegador: esconde el cursor y da el movimiento del m
 
 **¿El sonido son archivos?**
 No: se genera con la Web Audio API a partir de ruido filtrado. Por eso no hay que descargar nada.
+
+**¿El mapa toca el DOM a mano?**
+No. React crea el `<div>` contenedor y le pasa la referencia (`contenedorRef`) al motor, que pone su canvas ahí. Es la forma de usar una librería que no es de React. Todo lo demás (menú, avisos, la página que se mete en el cartel) sale del estado, de clases CSS y del `style` del JSX. La foto de la página para el póster solo lee posiciones y estilos, y se dibuja en un canvas en memoria que nunca se agrega a la página.
 
 **¿Por qué el código es tan largo / quién lo hizo?**
 Se hizo con ayuda de IA, pero está separado por responsabilidad (datos, relieve, escena, motor, vista) y comentado. Conviene repasar sobre todo `Mapa3DView.jsx` y los métodos que devuelve `iniciarMapa`, que son la "frontera" entre React y el 3D.

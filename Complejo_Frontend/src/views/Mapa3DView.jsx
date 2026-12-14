@@ -1,38 +1,35 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
-import { useNavigate } from 'react-router-dom'
 import { fetchEspacios } from '../Redux/espaciosSlice'
 import { abrirCarrito, setAbrirAlAgregar } from '../Redux/carritoSlice'
 import { iniciarMapa } from '../mapa3d/motorMapa'
-import { dibujarPoster, leerCaptura, olvidarCaptura } from '../mapa3d/posterPagina'
 import { espacioDe, espaciosDeLaCasa } from '../mapa3d/espaciosMapa'
-import CatalogoView from './CatalogoView'
 import AyudaControles from '../components/mapa3d/AyudaControles'
 import BotonCarritoMapa from '../components/mapa3d/BotonCarritoMapa'
 import DestinosAereos from '../components/mapa3d/DestinosAereos'
 import MenuPausa from '../components/mapa3d/MenuPausa'
 import AvisoCercania from '../components/mapa3d/AvisoCercania'
 import PanelCasa from '../components/mapa3d/PanelCasa'
+import TransicionPoster from '../components/mapa3d/TransicionPoster'
+import Navigation from '../components/layout/Navigation'
+import CatalogoView from './CatalogoView'
 import './Mapa3DView.css'
 
 // Recorrido virtual en primera persona. El mapa sigue el tema del sitio (oscuro = noche).
 // Clic en una cabaña o en el galpón abre su detalle; en la casa principal, la lista de sus espacios.
 //
-// Transición de entrada: mientras se arma el mapa se sigue viendo la página que se estaba mirando (una copia
-// tomada al tocar "Recorrido virtual"; si se entra directo por la dirección, la página principal).
-// Después la cámara arranca pegada al póster del cartel de la entrada y retrocede; la página se achica
-// acompañando al póster y se desvanece: la página "era" el póster.
+// Transición (componente TransicionPoster): la página del catálogo "es" el póster del cartel de la entrada. Mientras
+// se arma el mapa se ve la página; después la cámara arranca pegada al póster y retrocede, y la página se achica
+// acompañándolo hasta desaparecer. Clic o E en el póster hace el camino inverso y vuelve al catálogo.
 //
 // Controles: el mapa ocupa toda la ventana y se mira moviendo el mouse (con el primer clic el navegador lo toma,
 // así no se escapa de la ventana). Escape abre y cierra un menú con las opciones del sitio (la barra y el pie no se
 // muestran acá). Al inspeccionar un lugar se libera el mouse y al cerrar se vuelve directo al recorrido.
 // F pasa a una vista aérea con botones para aparecer frente al galpón, la casa o las cabañas, y M silencia el sonido.
-// El póster del cartel de la entrada (clic o E) lleva de vuelta a la página que muestra.
 //
 // Esta vista es el contenedor: tiene el estado del recorrido y la conexión con el motor 3D (src/mapa3d, JavaScript
 // sin React). Lo que se ve encima del mapa son componentes de components/mapa3d que reciben datos y funciones por props.
 function Mapa3DView({ idioma, setIdioma, tema, onToggleTema, onLogout, onAbrirDetalle, detalleAbierto }) {
-  const navigate = useNavigate()
   const [menu, setMenu] = useState(false) // menú de Escape
   const [aerea, setAerea] = useState(false) // vista aérea (tecla F)
   const [silencio, setSilencio] = useState(false) // sonido apagado (tecla M)
@@ -49,10 +46,8 @@ function Mapa3DView({ idioma, setIdioma, tema, onToggleTema, onLogout, onAbrirDe
   const motorRef = useRef(null)
   const [cerca, setCerca] = useState(null) // construcción en cuyo frente está la persona
   const [verCasa, setVerCasa] = useState(false)
-  const [fase, setFase] = useState('poster') // 'poster' (transición) o 'libre'
-  const posterRef = useRef(null)
-  // copia de la página que se estaba viendo (si se entró desde el sitio); si no, se muestra la principal
-  const [captura] = useState(leerCaptura)
+  // 'cargando' (se arma el mapa), 'entrada' (la cámara retrocede desde el póster), 'libre' o 'vuelta' (al sitio)
+  const [fase, setFase] = useState('cargando')
   const temaRef = useRef(tema)
   temaRef.current = tema
 
@@ -107,28 +102,11 @@ function Mapa3DView({ idioma, setIdioma, tema, onToggleTema, onLogout, onAbrirDe
     if (motorRef.current) motorRef.current.bloquear()
   }
 
-  // Vuelta a la página del póster: la cámara se acerca al cartel, la página aparece encima siguiendo al póster
-  // y crece hasta ocupar la pantalla; ahí se cambia de ruta (la página real queda en el mismo lugar)
+  // Vuelta al sitio (la hace TransicionPoster): el mouse se suelta a propósito, sin abrir el menú
   const volverAPagina = () => {
     liberandoRef.current = true
     setFase('vuelta')
   }
-  useEffect(() => {
-    if (fase !== 'vuelta' || !motorRef.current) return
-    const poster = posterRef.current
-    const { width, height } = poster.getBoundingClientRect()
-    motorRef.current.empezarVuelta({
-      alMover: (r, avance) => {
-        poster.style.transform = `translate(${r.x}px, ${r.y}px) scale(${r.ancho / width}, ${r.alto / height})`
-        poster.style.opacity = String(Math.min(1, avance / 0.6))
-      },
-      alTerminar: () => {
-        const desplazado = captura ? -captura.arriba : 0
-        navigate(captura ? captura.ruta : '/catalogo')
-        setTimeout(() => window.scrollTo(0, desplazado), 30)
-      }
-    })
-  }, [fase, captura, navigate])
 
   const cambiarSonido = () => {
     const valor = !silencio
@@ -164,29 +142,11 @@ function Mapa3DView({ idioma, setIdioma, tema, onToggleTema, onLogout, onAbrirDe
   const elegirRef = useRef(elegir)
   elegirRef.current = elegir
 
-  // La página de encima lleva el mismo fondo que el sitio (antes de pintarse, para que no se note el cambio)
-  useLayoutEffect(() => {
-    if (fase === 'libre') return
-    if (fase === 'poster') window.scrollTo(0, 0)
-    const app = document.querySelector('.app')
-    const poster = posterRef.current
-    // el fondo del modo oscuro está en la capa ::before de la app
-    if (app && poster) poster.style.background = getComputedStyle(app, app.classList.contains('tema-oscuro') ? '::before' : null).background
-    if (fase === 'vuelta' && poster) poster.style.opacity = '0' // aparece de a poco mientras la cámara se acerca
-    if (captura && poster) {
-      // se ubica igual que estaba en pantalla (si la página estaba desplazada, la copia sube lo mismo)
-      if (fase === 'poster') captura.copia.style.marginTop = `${captura.arriba - poster.getBoundingClientRect().top}px`
-      poster.appendChild(captura.copia)
-    }
-    olvidarCaptura()
-  }, [captura, fase])
-
   // Se arma una sola vez al entrar y se desarma al salir de la página
   useEffect(() => {
     let motor = null
-    let cancelado = false
     // se espera un momento para que primero se pinte la página (armar el mapa congela la pantalla unos segundos)
-    const espera = setTimeout(async () => {
+    const espera = setTimeout(() => {
       motor = iniciarMapa(contenedorRef.current, {
         alElegir: (datos) => elegirRef.current(datos),
         alAcercarse: setCerca,
@@ -195,46 +155,18 @@ function Mapa3DView({ idioma, setIdioma, tema, onToggleTema, onLogout, onAbrirDe
       })
       motorRef.current = motor
       motor.setNoche(temaRef.current === 'oscuro')
-      const poster = posterRef.current
-      motor.setPoster(await dibujarPoster(poster))
-      if (cancelado) return
-      const { width, height } = poster.getBoundingClientRect()
-      motor.empezarTransicion({
-        // la página sigue al rectángulo del póster en pantalla y se desvanece en la segunda mitad
-        alMover: (r, avance) => {
-          poster.style.transform = `translate(${r.x}px, ${r.y}px) scale(${r.ancho / width}, ${r.alto / height})`
-          poster.style.opacity = String(Math.max(0, Math.min(1, 1 - (avance - 0.5) / 0.35)))
-        },
-        alTerminar: () => {
-          // la página queda montada pero invisible y en su tamaño real, para redibujar el póster si cambia el tema
-          poster.style.transform = 'none'
-          poster.style.opacity = '0'
-          setFase('libre')
-          motor.bloquear() // si el navegador no lo permite (hace falta un clic reciente), se mira igual y el primer clic lo toma
-        }
-      })
+      setFase('entrada') // TransicionPoster le saca la foto a la página y arranca la transición
     }, 120)
     return () => {
-      cancelado = true
       clearTimeout(espera)
       if (motor) motor.destruir()
     }
   }, [])
 
-  // Cambio de tema: el cielo pasa al día o a la noche y el póster del cartel se redibuja con los colores nuevos
-  const temaAnterior = useRef(tema)
+  // Cambio de tema: el cielo pasa al día o a la noche
   useEffect(() => {
     if (motorRef.current) motorRef.current.setNoche(tema === 'oscuro')
-    if (temaAnterior.current === tema) return
-    temaAnterior.current = tema
-    if (fase !== 'libre' || !motorRef.current || !posterRef.current) return
-    let cancelado = false
-    requestAnimationFrame(async () => {
-      const lienzo = await dibujarPoster(posterRef.current)
-      if (!cancelado && motorRef.current) motorRef.current.setPoster(lienzo, true) // con fundido
-    })
-    return () => { cancelado = true }
-  }, [tema, fase])
+  }, [tema])
 
   // En pausa (transición, menú, inspección o vista aérea) no se camina ni se mira
   const inspeccionando = detalleAbierto || verCasa || carritoAbierto
@@ -272,7 +204,7 @@ function Mapa3DView({ idioma, setIdioma, tema, onToggleTema, onLogout, onAbrirDe
           // no se vuelve a pedir el mouse con este Escape: el navegador lo soltaría en seguida y volvería a abrir el
           // menú. El próximo clic (o tecla) lo toma y ahí se vuelve a girar con el mouse.
           setMenu(false)
-        } else if (!document.pointerLockElement && !inspeccionando) {
+        } else if (motorRef.current && !motorRef.current.estaBloqueado() && !inspeccionando) {
           setMenu(true)
         }
         return
@@ -317,10 +249,11 @@ function Mapa3DView({ idioma, setIdioma, tema, onToggleTema, onLogout, onAbrirDe
     <div className={`mapa3d-pagina ${pausa ? '' : 'explorando'}`}>
       <div ref={contenedorRef} className="mapa3d-lienzo" />
 
-      {/* la página del póster: se ve durante las transiciones y después queda invisible (para redibujar el póster) */}
-      <div ref={posterRef} className="mapa3d-poster" aria-hidden="true">
-        {!captura && <CatalogoView idioma={idioma} onAbrirDetalle={() => {}} />}
-      </div>
+      {/* la página del catálogo, que en la transición "es" el póster del cartel (después queda invisible) */}
+      <TransicionPoster motorRef={motorRef} fase={fase} setFase={setFase} tema={tema} idioma={idioma}>
+        <Navigation idioma={idioma} setIdioma={setIdioma} tema={tema} onToggleTema={onToggleTema} onLogout={onLogout} onAbrirBuzon={() => {}} />
+        <CatalogoView idioma={idioma} onAbrirDetalle={() => {}} />
+      </TransicionPoster>
 
       {fase === 'libre' && <AyudaControles idioma={idioma} />}
 

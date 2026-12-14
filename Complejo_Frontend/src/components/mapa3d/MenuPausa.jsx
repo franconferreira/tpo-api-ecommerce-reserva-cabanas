@@ -2,7 +2,6 @@ import React from 'react'
 import { useSelector } from 'react-redux'
 import { useNavigate } from 'react-router-dom'
 import { BotonTema } from '../ornamentos/Ornamentos'
-import { fundirYNavegar } from '../../utils/fundido'
 import textos from '../../i18n/textos'
 
 // Menú de Escape: en el recorrido no se muestran la barra ni el pie, así que acá están sus opciones
@@ -18,16 +17,16 @@ function MenuPausa({ idioma, setIdioma, tema, onToggleTema, onLogout, silencio, 
     <div className="mapa3d-menu" role="dialog" aria-label={t.pausa}>
       <h3>{t.pausa}</h3>
       <button type="button" className="mapa3d-boton" onClick={onSeguir}>{t.seguir}</button>
-      <button type="button" onClick={() => fundirYNavegar(navigate, '/catalogo')}>{tNav.explorar}</button>
+      <button type="button" onClick={() => navigate('/catalogo')}>{tNav.explorar}</button>
       {isLogged ? (
         <>
-          <button type="button" onClick={() => fundirYNavegar(navigate, '/mis-reservas')}>{tNav.misReservas}</button>
+          <button type="button" onClick={() => navigate('/mis-reservas')}>{tNav.misReservas}</button>
           <button type="button" onClick={onLogout}>{tNav.cerrarSesion}</button>
         </>
       ) : (
         <>
-          <button type="button" onClick={() => fundirYNavegar(navigate, '/login')}>{tNav.iniciarSesion}</button>
-          <button type="button" onClick={() => fundirYNavegar(navigate, '/register')}>{tNav.registrarse}</button>
+          <button type="button" onClick={() => navigate('/login')}>{tNav.iniciarSesion}</button>
+          <button type="button" onClick={() => navigate('/register')}>{tNav.registrarse}</button>
         </>
       )}
       <button type="button" onClick={onCambiarSonido}>{silencio ? t.sonidoNo : t.sonidoSi}</button>

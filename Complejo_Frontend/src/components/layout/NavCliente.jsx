@@ -1,9 +1,7 @@
 import React from 'react'
 import { Link } from 'react-router-dom'
-import LinkFundido from '../ui/LinkFundido'
 import textos from '../../i18n/textos'
 import { BotonTema, IconoTema } from '../ornamentos/Ornamentos'
-import { capturarPagina } from '../../mapa3d/posterPagina'
 
 function NavCliente({
   idioma,
@@ -25,11 +23,11 @@ function NavCliente({
     <nav className="nav-container">
       <ul className="nav-list nav-brand">
         <li>
-          <LinkFundido to="/catalogo" className="nav-logo">
+          <Link to="/catalogo" className="nav-logo">
             Whispering Pines
-          </LinkFundido>
+          </Link>
           {/* botón flotante debajo del nombre, para entrar al recorrido 3D */}
-          <Link to="/mapa-3d" className="nav-recorrido" onClick={capturarPagina}>
+          <Link to="/mapa-3d" className="nav-recorrido">
             {t.recorrido3d}
           </Link>
         </li>
@@ -37,23 +35,23 @@ function NavCliente({
 
       <ul className="nav-list">
         <li>
-          <LinkFundido
+          <Link
             to="/catalogo"
             className={pathname === '/catalogo' || pathname === '/' ? 'nav-link active-text' : 'nav-link'}
           >
             {t.explorar}
             {(pathname === '/catalogo' || pathname === '/') && <IconoTema className="nav-marca" />}
-          </LinkFundido>
+          </Link>
         </li>
         {isLogged && (
           <li>
-            <LinkFundido
+            <Link
               to="/mis-reservas"
               className={pathname === '/mis-reservas' ? 'nav-link active-text' : 'nav-link'}
             >
               {t.misReservas}
             {pathname === '/mis-reservas' && <IconoTema className="nav-marca" />}
-            </LinkFundido>
+            </Link>
           </li>
         )}
       </ul>
@@ -138,14 +136,14 @@ function NavCliente({
         ) : (
           <>
             <li>
-              <LinkFundido to="/login" className="nav-link">
+              <Link to="/login" className="nav-link">
                 {t.iniciarSesion}
-              </LinkFundido>
+              </Link>
             </li>
             <li>
-              <LinkFundido to="/register" className="nav-btn-primary">
+              <Link to="/register" className="nav-btn-primary">
                 {t.registrarse}
-              </LinkFundido>
+              </Link>
             </li>
           </>
         )}

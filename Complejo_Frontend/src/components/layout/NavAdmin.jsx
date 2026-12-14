@@ -1,5 +1,5 @@
 import React from 'react'
-import LinkFundido from '../ui/LinkFundido'
+import { Link } from 'react-router-dom'
 import textos from '../../i18n/textos'
 import { BotonTema, IconoTema } from '../ornamentos/Ornamentos'
 
@@ -19,31 +19,31 @@ function NavAdmin({ idioma, tema, onToggleTema, onToggleIdioma, pathname, nombre
 
       <ul className="nav-list nav-pills">
         <li>
-          <LinkFundido
+          <Link
             to="/admin/espacios"
             className={pathname === '/admin/espacios' ? 'nav-link active' : 'nav-link'}
           >
             {t.espacios}
             {pathname === '/admin/espacios' && <IconoTema className="nav-marca" />}
-          </LinkFundido>
+          </Link>
         </li>
         <li>
-          <LinkFundido
+          <Link
             to="/admin/reservas"
             className={pathname === '/admin/reservas' ? 'nav-link active' : 'nav-link'}
           >
             {t.reservas}
             {pathname === '/admin/reservas' && <IconoTema className="nav-marca" />}
-          </LinkFundido>
+          </Link>
         </li>
         <li>
-          <LinkFundido
+          <Link
             to="/admin/usuarios"
             className={pathname === '/admin/usuarios' ? 'nav-link active' : 'nav-link'}
           >
             {t.usuarios}
             {pathname === '/admin/usuarios' && <IconoTema className="nav-marca" />}
-          </LinkFundido>
+          </Link>
         </li>
       </ul>
 

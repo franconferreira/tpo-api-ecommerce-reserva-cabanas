@@ -48,16 +48,17 @@
   - redirige según la sesión y el rol;
   - carga el perfil, el carrito y las reservas al iniciar sesión;
   - cierra la sesión.
-- **Estado local que conserva:** `isBuzonOpen`, `espacioSeleccionado` (el espacio que muestra el modal de detalle).
+- **Estado local que conserva:** `isBuzonOpen`, `espacioSeleccionado` (el espacio que muestra el modal de detalle) y `mensaje` (la pantalla de "Bienvenido" / "Hasta pronto": `{ texto, accion }` o `null`).
 - **Lee del store:** `state.auth` (`token`, `isLogged`, `rol`, `cuentaDesactivada`) y `state.preferencias` (`idioma`, `tema`).
 - **Idioma y tema:** a los hijos les sigue pasando `setIdioma` y `onToggleTema` por props; ahora despachan `cambiarIdioma` y `alternarTema`.
 - **Efectos (`useEffect`):**
   - **Redirección por rol:** el admin no puede ver pantallas de cliente; el cliente logueado sale de `/login`; el visitante no entra a rutas privadas. Al iniciar sesión muestra antes la pantalla de "Bienvenido".
-  - `dispatch(fetchPerfil())` cuando hay token y cambia la pantalla, para verificar que la cuenta siga activa.
+  - `dispatch(fetchPerfil())` cuando aparece el token (al iniciar sesión o al recargar con la sesión guardada).
   - `dispatch(fetchCarrito())` y `dispatch(fetchMisReservas())` cuando inicia sesión un cliente.
   - Si el back avisó que la cuenta fue desactivada: limpia la sesión y vuelve al login.
+  - Pantalla de paso (`[mensaje]`): a los 550 ms, cuando ya tapa todo, corre `mensaje.accion()`; a los 2200 ms la quita. El `return` limpia los dos `setTimeout`. La dibuja el componente `PantallaMensaje` (`{mensaje && <PantallaMensaje texto={mensaje.texto} />}`), con una animación `@keyframes` del CSS.
 - **Métodos:**
-  - `handleLogout()`: muestra "Hasta pronto" y despacha `logout()`, `vaciarCarrito()` y `limpiarReservas()`.
+  - `handleLogout()`: pone en `mensaje` el "Hasta pronto" con una acción que despacha `logout()`, `vaciarCarrito()` y `limpiarReservas()` y va al login.
   - `handleToggleTema()`: cambia entre claro y oscuro.
   - `handleAbrirDetalle(espacio)` y `handleCerrarDetalle()`: abren y cierran el modal de detalle.
 
@@ -65,7 +66,8 @@
 - **Qué hace:** estructura de las pantallas internas: barra, contenido de la ruta (`<Outlet />`), pie y paneles laterales (carrito, buzón, modal de detalle).
 - **Parámetros:** `idioma`, `setIdioma`, `tema`, `onToggleTema`, `onLogout`, `isBuzonOpen`, `setIsBuzonOpen`, `espacioSeleccionado`, `onCerrarDetalle`.
 - **Lee del store:** `state.auth.rol`, `state.auth.isLogged`, `state.carrito.abierto`.
-- **Efecto:** mientras hay un cliente logueado, `dispatch(fetchCarrito())` cada 20 segundos y al abrir el carrito. El back saca los ítems vencidos, así que desaparecen solos.
+- **Efecto:** cuando un cliente abre el carrito, `dispatch(fetchCarrito())`. El back saca los ítems vencidos cada vez que se lo pide, así que el panel se ve al día.
+- **Fundido entre pantallas:** el `<Outlet />` va dentro de `<div key={pathname} className="pagina con-fundido">`. Al cambiar de ruta cambia la `key`, React crea un `div` nuevo y la animación CSS vuelve a correr. En el recorrido y al volver de él (`state.desdeMapa`) no lleva `con-fundido`.
 
 ### `src/components/layout/Navigation.jsx`
 - **Qué hace:** elige la barra de cliente (`NavCliente`) o la de administrador (`NavAdmin`) y les pasa los datos que lee del store.
@@ -97,7 +99,7 @@
   - `login.fulfilled` y `register.fulfilled`: guardan `token` y `rol`, y ponen `isLogged = true`.
   - `login.rejected`: si el error es 403 marca `cuentaDesactivada`; si no, `errorLogin`.
   - `fetchPerfil.fulfilled`: arma `nombreUsuario`.
-  - `fetchPerfil.rejected` con 401: cierra la sesión y marca `cuentaDesactivada` (el admin dio de baja la cuenta mientras estaba conectada).
+  - `addMatcher` para cualquier `rejected` con 401 (menos `login` y `register`): cierra la sesión y marca `cuentaDesactivada`. El back responde 401 cuando el admin dio de baja la cuenta mientras estaba conectada, así que sirve para cualquier pedido: carrito, reservas o perfil.
   - `fetchPerfil.rejected` con otro error del back: cierra la sesión (token vencido o inválido: el back responde 500). Si el back no respondió (está apagado), no toca nada.
 - *"¿Por qué el rol también se persiste? Porque `App` decide a qué pantallas puede entrar cada uno apenas arranca, antes de que vuelva `fetchPerfil`. Sin el rol, un admin que recarga en `/admin/espacios` terminaría en el login."*
 - *"Como el slice persistido es el mismo del store, al hacer `logout` (o al vencer el token) redux-persist guarda la sesión vacía: no hay que borrar nada a mano."*
@@ -235,7 +237,7 @@
 - **Métodos:**
   - `handleCerrar()`: `dispatch(cerrarCarrito())`.
   - `handleEliminar(itemId)`: `dispatch(eliminarDelCarrito(itemId))`.
-  - `handleIrACheckout()`: cierra el panel y navega a `/checkout`. Desde el recorrido virtual lo hace con un fundido.
+  - `handleIrACheckout()`: cierra el panel y navega a `/checkout`.
 - **Hijos:**
   - `CarritoItem`, con `idioma`, `item`, `index` y `onEliminar`.
   - `CarritoFooter`, con `idioma`, `totalSinDescuento`, `descuentoPack`, `total`, `mostrarCheckout` y `onIrACheckout`.
@@ -249,7 +251,7 @@
 - **Estado local:** `error`, `medioPago` (tarjeta, billetera, transferencia o recepción) y `datosPago` (número de tarjeta, titular, vencimiento, CVV, cuotas, etc.).
 - **Lee del store:** `data`, `errorCheckout` y `checkoutExitoso`.
 - **Efectos:**
-  - Al entrar, `dispatch(limpiarErroresCarrito())`.
+  - Al entrar, `dispatch(limpiarErroresCarrito())` y `dispatch(fetchCarrito())` (el carrito al día, sin los ítems vencidos).
   - Si el checkout falló, `dispatch(fetchCarrito())` para mostrar lo que quedó de verdad.
   - Si salió bien, `dispatch(reiniciarCheckout())` y navega a Mis Reservas.
 - **Métodos:**
@@ -419,7 +421,7 @@
 
 ### `src/components/admin/usuarios/AdminUsuarioRow.jsx`
 - **Parámetros:** `idioma`, `usuario`, `onToggleRol`, `onToggleEstado`.
-- *"Si el admin da de baja una cuenta que está conectada, en su próximo cambio de pantalla `fetchPerfil` recibe un 401 y `authSlice` cierra la sesión: los dos lados quedan conectados a través del back."*
+- *"Si el admin da de baja una cuenta que está conectada, el próximo pedido de ese cliente recibe un 401 y el `addMatcher` de `authSlice` cierra la sesión: los dos lados quedan conectados a través del back."*
 
 ---
 

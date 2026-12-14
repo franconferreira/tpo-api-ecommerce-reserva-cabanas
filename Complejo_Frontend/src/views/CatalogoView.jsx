@@ -1,18 +1,20 @@
-import React from 'react'
+import React, { useRef } from 'react'
 import { Link } from 'react-router-dom'
 import EspacioList from '../components/catalogo/EspacioList'
 import { MarcoVentana, Divisor, Voluta, TituloSeccion, LatigosFondo } from '../components/ornamentos/Ornamentos'
 import textos from '../i18n/textos'
 import './CatalogoView.css'
-import { capturarPagina } from '../mapa3d/posterPagina'
 
 function CatalogoView({ idioma, onAbrirDetalle }) {
   const t = textos[idioma].catalogo
 
+  // Referencia a la sección de las tarjetas (useRef en vez de buscarla en el DOM con getElementById)
+  const espaciosRef = useRef(null)
+
   // "Ver espacios" baja hasta las tarjetas con un desplazamiento suave (acelera y frena) en vez de saltar
   const irAEspacios = (e) => {
     e.preventDefault()
-    document.getElementById('espacios').scrollIntoView({ behavior: 'smooth', block: 'start' })
+    espaciosRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
   return (
@@ -31,7 +33,7 @@ function CatalogoView({ idioma, onAbrirDetalle }) {
               {t.verEspacios}
               <Voluta derecha />
             </a>
-            <Link to="/mapa-3d" className="catalogo-link-sec" onClick={capturarPagina}>
+            <Link to="/mapa-3d" className="catalogo-link-sec">
               {t.recorrido}
             </Link>
           </div>
@@ -40,7 +42,7 @@ function CatalogoView({ idioma, onAbrirDetalle }) {
 
       <TituloSeccion titulo={t.seccion} />
 
-      <div id="espacios">
+      <div id="espacios" ref={espaciosRef}>
         <EspacioList idioma={idioma} onAbrirDetalle={onAbrirDetalle} />
       </div>
     </div>

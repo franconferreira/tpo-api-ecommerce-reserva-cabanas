@@ -231,21 +231,29 @@ button, input, select, textarea {
   justify-content: center;
 }
 
-/* Capa del fundido al cambiar de pantalla desde el recorrido 3D (utils/fundido.js) */
-.fundido-pagina {
-  position: fixed;
-  inset: 0;
-  z-index: 3000;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.4s ease;
+/* Contenido de cada pantalla. MainLayout lo envuelve en un div con key={pathname}: al cambiar de ruta el div es
+   nuevo y la animación de entrada (un fundido corto) vuelve a correr. */
+.pagina {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
 }
 
-.fundido-pagina.visible {
-  opacity: 1;
+.pagina.con-fundido {
+  animation: pagina-aparece 0.45s ease;
 }
 
-/* Pantalla de paso "Bienvenido" / "Hasta pronto" (utils/pantallaMensaje.js): color liso del tema y rinceaux */
+@keyframes pagina-aparece {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* Pantalla de paso "Bienvenido" / "Hasta pronto" (components/ui/PantallaMensaje.jsx): color liso del tema y
+   rinceaux. Dura 2,2 s: aparece (0,55 s), queda (1 s) y se desvanece (0,65 s). App usa los mismos tiempos. */
 .pantalla-mensaje {
   position: fixed;
   inset: 0;
@@ -257,14 +265,22 @@ button, input, select, textarea {
   gap: 1.2em;
   background: var(--superficie);
   color: var(--titulo);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.55s ease;
+  animation: mensaje-aparece 2.2s ease forwards;
 }
 
-.pantalla-mensaje.visible {
-  opacity: 1;
-  pointer-events: auto;
+@keyframes mensaje-aparece {
+  0% {
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+  70.5% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
 }
 
 .pantalla-mensaje h1 {
@@ -285,24 +301,3 @@ button, input, select, textarea {
   transform: scaleY(-1);
 }
 
-/* Copia de la pantalla anterior que se desvanece sobre la nueva (utils/fundido.js, cruzarYNavegar) */
-.fundido-cruzado {
-  position: fixed;
-  inset: 0;
-  z-index: 2500;
-  overflow: hidden;
-  pointer-events: none;
-  opacity: 1;
-  transition: opacity 0.45s ease;
-}
-
-.fundido-cruzado.saliendo {
-  opacity: 0;
-}
-
-.fundido-cruzado *,
-.fundido-cruzado *::before,
-.fundido-cruzado *::after {
-  animation: none !important;
-  transition: none !important;
-}

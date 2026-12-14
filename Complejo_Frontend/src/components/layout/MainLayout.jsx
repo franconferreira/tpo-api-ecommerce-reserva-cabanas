@@ -27,15 +27,18 @@ function MainLayout({
   const carritoAbierto = useSelector((state) => state.carrito.abierto)
   const dispatch = useDispatch()
 
-  // Los espacios del carrito se reservan por 10 minutos: el back saca los vencidos cada vez que se pide el carrito,
-  // así que se lo vuelve a pedir cada 20 segundos (y al abrir el panel) para que desaparezcan solos
+  // Los espacios del carrito se reservan por 10 minutos y el back saca los vencidos cada vez que se pide el carrito.
+  // Por eso se lo vuelve a pedir al abrir el panel, para mostrarlo al día. (También se pide al iniciar sesión, en App,
+  // y al entrar al checkout; agregar y eliminar ya devuelven el carrito actualizado.)
   useEffect(() => {
-    if (!isLogged || rolUsuario === 'ROLE_ADMIN') return
-    if (carritoAbierto) dispatch(fetchCarrito())
-    const intervalo = setInterval(() => dispatch(fetchCarrito()), 20000)
-    return () => clearInterval(intervalo)
+    if (isLogged && rolUsuario !== 'ROLE_ADMIN' && carritoAbierto) dispatch(fetchCarrito())
   }, [isLogged, rolUsuario, carritoAbierto, dispatch])
-  const enMapa = useLocation().pathname === '/mapa-3d'
+
+  const { pathname, state } = useLocation()
+  const enMapa = pathname === '/mapa-3d'
+  // Sin fundido de entrada al entrar al mapa y al volver de él: ahí la transición es la del póster del cartel
+  // (al volver, TransicionPoster navega con state.desdeMapa)
+  const conFundido = !enMapa && !(state && state.desdeMapa)
 
   return (
     <>
@@ -50,7 +53,10 @@ function MainLayout({
         />
       )}
 
-      <Outlet />
+      {/* key: al cambiar de ruta React crea un div nuevo, y la animación CSS de entrada vuelve a correr */}
+      <div key={pathname} className={conFundido ? 'pagina con-fundido' : 'pagina'}>
+        <Outlet />
+      </div>
 
       {!enMapa && <Footer idioma={idioma} />}
 
