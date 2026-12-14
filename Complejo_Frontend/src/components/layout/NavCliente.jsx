@@ -26,7 +26,7 @@ function NavCliente({
           <Link to="/catalogo" className="nav-logo">
             Whispering Pines
           </Link>
-          {/* botón flotante debajo del nombre, para entrar al recorrido 3D */}
+          {/* botón flotante a la derecha, debajo de la barra, para entrar al recorrido 3D */}
           <Link to="/mapa-3d" className="nav-recorrido">
             {t.recorrido3d}
           </Link>
