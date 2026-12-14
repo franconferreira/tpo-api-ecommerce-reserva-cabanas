@@ -5,24 +5,24 @@ import { CARRITO_VACIO } from '../utils/constantes'
 
 const URL = `${API_URL}/api/carrito`
 
-export const fetchCarrito = createAsyncThunk('carrito/fetchCarrito', async () => {
-  const { data } = await axios.get(URL, conToken())
+export const fetchCarrito = createAsyncThunk('carrito/fetchCarrito', async (_, { getState }) => {
+  const { data } = await axios.get(URL, conToken(getState().auth.token))
   return data
 })
 
-export const agregarAlCarrito = createAsyncThunk('carrito/agregarAlCarrito', async (nuevoItem) => {
-  const { data } = await axios.post(`${URL}/items`, nuevoItem, conToken())
+export const agregarAlCarrito = createAsyncThunk('carrito/agregarAlCarrito', async (nuevoItem, { getState }) => {
+  const { data } = await axios.post(`${URL}/items`, nuevoItem, conToken(getState().auth.token))
   return data
 })
 
 // Devuelve el carrito actualizado y el id eliminado, para sacarlo de la lista
-export const eliminarDelCarrito = createAsyncThunk('carrito/eliminarDelCarrito', async (itemId) => {
-  const { data } = await axios.delete(`${URL}/items/${itemId}`, conToken())
+export const eliminarDelCarrito = createAsyncThunk('carrito/eliminarDelCarrito', async (itemId, { getState }) => {
+  const { data } = await axios.delete(`${URL}/items/${itemId}`, conToken(getState().auth.token))
   return { carrito: data, itemId: itemId }
 })
 
-export const confirmarCheckout = createAsyncThunk('carrito/confirmarCheckout', async () => {
-  const { data } = await axios.post(`${URL}/checkout`, null, conToken())
+export const confirmarCheckout = createAsyncThunk('carrito/confirmarCheckout', async (_, { getState }) => {
+  const { data } = await axios.post(`${URL}/checkout`, null, conToken(getState().auth.token))
   return data
 })
 

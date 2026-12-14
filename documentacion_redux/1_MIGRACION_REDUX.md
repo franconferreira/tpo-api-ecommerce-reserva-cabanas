@@ -21,10 +21,10 @@
   | Slice | Se lee como | Para qué |
   |---|---|---|
   | `authSlice` | `state.auth` | sesión: token, rol, nombre, si está logueado y avisos de error |
+  | `preferenciasSlice` | `state.preferencias` | idioma y modo claro u oscuro |
   | `carritoSlice` | `state.carrito` | carrito, si el panel está abierto, errores y resultado del checkout |
   | `reservasSlice` | `state.reservas` | mis reservas, notificaciones del buzón y reservas ocultas |
-  | `espaciosSlice` | `state.espacios` | catálogo y fechas ocupadas de un espacio |
-  | `adminEspaciosSlice` | `state.adminEspacios` | espacios del panel de administración |
+  | `espaciosSlice` | `state.espacios` | los espacios (catálogo, recorrido y panel del admin) y fechas ocupadas |
   | `adminReservasSlice` | `state.adminReservas` | reservas del panel de administración |
   | `adminUsuariosSlice` | `state.adminUsuarios` | usuarios del panel de administración |
 
@@ -40,7 +40,7 @@
 ## 2. Cómo funciona
 
 1. **`main.jsx`** envuelve toda la app con `<Provider store={store}>`. Así cualquier componente, a cualquier profundidad, puede usar el store.
-2. **`store.js`** junta los reducers de los 7 slices con `configureStore`. Cada clave es el nombre con que se lee el estado: `state.auth`, `state.carrito`, etc.
+2. **`store.js`** junta los reducers de los 7 slices con `configureStore` (y persiste `auth` y `preferencias` con redux-persist, ver sección 7). Cada clave es el nombre con que se lee el estado: `state.auth`, `state.carrito`, etc.
 3. **Cada slice** (`createSlice`) tiene cuatro partes:
    - **`initialState`**: cómo arranca esa porción del estado.
    - **`reducers`**: cambios **sincrónicos**, que no van al back. Ejemplos: `abrirCarrito`, `logout`, `ocultarReserva`.
@@ -93,7 +93,7 @@ Y en `authSlice.js` está el resto:
 ```js
 export const login = createAsyncThunk('auth/login', async (datos) => {
   const { data } = await axios.post(`${API_URL}/api/auth/login`, datos)
-  localStorage.setItem('jwtToken', data.token) // en el thunk, porque los reducers tienen que ser puros
+  // en la migración acá se guardaba el token con localStorage; ahora lo persiste redux-persist (sección 7)
   return data
 })
 ...
@@ -128,7 +128,7 @@ Más tarde se le agregaron dos cosas siguiendo el mismo esquema:
 
 - El precio que el admin está escribiendo en una fila es estado **local** (`useState`), porque solo le importa a esa fila.
 - Al tocar "Guardar", la fila avisa a `AdminEspacios`, que hace `dispatch(actualizarEspacio({ ...espacio, precioBase }))`.
-- Cuando el `fulfilled` actualiza la lista en `state.adminEspacios.items`, la tabla se redibuja con el dato que confirmó el back y aparece el mensaje de éxito (`exito`).
+- Cuando el `fulfilled` actualiza la lista en `state.espacios.items`, la tabla se redibuja con el dato que confirmó el back y aparece el mensaje de éxito (`exito`).
 
 ---
 
@@ -184,15 +184,15 @@ Más tarde se le agregaron dos cosas siguiendo el mismo esquema:
 | `adminReservasSlice.js` | `items`, `loading`, `errorCancelar` | `fetchAdminReservas`, `cancelarReservaAdmin` | |
 | `adminUsuariosSlice.js` | `items`, `loading`, `error` | `fetchUsuarios`, `cambiarEstadoUsuario`, `cambiarRolUsuario` | |
 
-Lo marcado con (+) se agregó después de la migración, con el mismo esquema.
+Lo marcado con (+) se agregó después de la migración, con el mismo esquema. `adminEspaciosSlice.js` después se unió a `espaciosSlice.js` (ver sección 7).
 
 ---
 
 ## 6. Cómo se relacionan
 
 ```
-main.jsx ──Provider──► store.js ──► authSlice, carritoSlice, reservasSlice, espaciosSlice,
-                                     adminEspaciosSlice, adminReservasSlice, adminUsuariosSlice
+main.jsx ──Provider──► store.js ──► authSlice, preferenciasSlice, carritoSlice, reservasSlice,
+          + PersistGate                espaciosSlice, adminReservasSlice, adminUsuariosSlice
                                                    │
                                      (todos usan axios + utils/api.js: API_URL, conToken)
                                                    │
@@ -201,10 +201,46 @@ main.jsx ──Provider──► store.js ──► authSlice, carritoSlice, res
 
 Qué componentes usan cada slice (con `useSelector` para leer y `dispatch` para pedir cambios):
 
-- **`authSlice`**: `App` (redirecciones y cierre de sesión), `LoginForm`, `RegisterForm`, `Navigation`, `MainLayout`, `ReservaWidgetForm` (si hay sesión) y `Mapa3DView` (menú de pausa).
+- **`authSlice`**: `App` (redirecciones y cierre de sesión), `LoginForm`, `RegisterForm`, `Navigation`, `MainLayout`, `ReservaWidgetForm` (si hay sesión) y `MenuPausa` (menú de pausa del recorrido).
 - **`carritoSlice`**: `ReservaWidgetForm` (agregar), `CarritoDrawer`, `CheckoutResumen`, `Navigation` (número del ícono), `MainLayout` (actualización periódica), `DetalleEspacioModal` y `Mapa3DView` (aviso del carrito).
 - **`reservasSlice`**: `MisReservasList`, `BuzonDrawer`, `Navigation` (número del buzón) y `App` (las carga al iniciar sesión).
-- **`espaciosSlice`**: `EspacioList` (catálogo), `CalendarioDisponibilidad` y `Mapa3DView` (nombre y precio de cada construcción).
-- **Slices del admin**: cada uno con su panel. `adminEspaciosSlice` con `AdminEspacios`, `AdminEspacioForm` y `AdminEspacioRow`; `adminReservasSlice` con `AdminReservas`; `adminUsuariosSlice` con `AdminUsuarios`.
+- **`espaciosSlice`**: `EspacioList` (catálogo), `CalendarioDisponibilidad`, `Mapa3DView` (nombre y precio de cada construcción) y el panel del admin (`AdminEspacios` y `AdminEspacioForm`).
+- **Slices del admin**: cada uno con su panel. `adminReservasSlice` con `AdminReservas`; `adminUsuariosSlice` con `AdminUsuarios`.
 
 Algunos slices dependen de otros a través de `App`: al hacer `logout`, `App` también despacha `vaciarCarrito` y `limpiarReservas`. Así el siguiente usuario no ve los datos del anterior.
+
+---
+
+## 7. Correcciones después de la revisión de la profesora
+
+La profesora marcó tres problemas. Así se resolvieron, con lo visto en clase.
+
+### 7.1 Persistencia: la sesión se perdía al recargar
+
+- **Qué pasaba:** al apretar F5 se perdían la sesión, el idioma y el tema. `App` borraba el token a propósito al arrancar, y el `initialState` de `authSlice` empezaba siempre vacío.
+- **Qué se hizo, con `redux-persist`:**
+  - En `store.js`, `persistReducer` envuelve dos reducers y guarda su estado en `localStorage` cada vez que cambia:
+    - `auth`, con `whitelist: ['token', 'rol', 'nombreUsuario', 'isLogged']` (los avisos de error no se guardan);
+    - `preferencias` (idioma y tema), entero.
+  - `persistStore(store)` crea el `persistor`, y en `main.jsx` `<PersistGate persistor={persistor}>` espera a que se recupere lo guardado antes de mostrar la app. Sin eso, `App` arrancaría un instante con la sesión vacía y mandaría al login.
+  - El idioma y el tema pasaron de `useState` en `App` a un slice nuevo, `preferenciasSlice` (`cambiarIdioma`, `alternarTema`), para que se persistan igual que la sesión.
+  - Se sacó todo el `localStorage` manual: el efecto de `App` que borraba el token, los `setItem` de los thunks y los `removeItem` del cierre de sesión. Al hacer `logout`, redux-persist guarda la sesión vacía solo.
+  - El token ahora se lee del store: cada thunk usa `getState` (segundo parámetro del thunk) y se lo pasa a `conToken(token)`. `subirImagen`, que no es un thunk, recibe el token del componente.
+  - Si el back rechaza el token guardado (venció o es inválido), `fetchPerfil.rejected` cierra la sesión. Si el back está apagado, no se toca nada.
+- **Lo que no se persiste:** el carrito y las reservas viven en el back. Cuando hay sesión, `App` los vuelve a pedir.
+- **Detalle técnico:** el `middleware` del store ignora las acciones internas de redux-persist (`FLUSH`, `REHYDRATE`, `PERSIST`, etc.), porque llevan funciones y Redux Toolkit avisaría que no son serializables. El almacenamiento se importa de `redux-persist/es/storage` (la versión de módulos que entiende Vite).
+
+### 7.2 Un solo slice para los espacios
+
+- **Qué pasaba:** `espaciosSlice` (catálogo) y `adminEspaciosSlice` (panel) guardaban cada uno su lista de los mismos espacios, con dos thunks (`fetchEspacios` y `fetchAdminEspacios`). El mismo dato estaba dos veces en el store: si el admin cambiaba un precio, se actualizaba una lista y la otra quedaba vieja.
+- **Qué se hizo:** `adminEspaciosSlice.js` se borró y sus thunks (`crearEspacio`, `actualizarEspacio`, `cambiarEstadoEspacio`, más la función `subirImagen`) pasaron a `espaciosSlice.js`. Hay una sola lista: `state.espacios.items`.
+- **Lo que se mantuvo:** las dos rutas del back. Ahí sí hay una razón: `/api/espacios` es pública y devuelve solo los activos; `/api/admin/espacios` pide token de administrador y devuelve también los que están en mantenimiento. Por eso `fetchEspacios(esAdmin)` elige la ruta según el argumento: el catálogo y el recorrido llaman `fetchEspacios()`, y el panel `fetchEspacios(true)`.
+- **Nombres:** los mensajes del panel quedaron como `errorAdmin`, `exito` y `guardadoId`, para no mezclarlos con `error` (falló la carga del catálogo).
+
+### 7.3 `Mapa3DView.jsx` componentizado
+
+- **Qué pasaba:** la vista tenía 460 líneas y dibujaba todo en su propio `return`.
+- **Qué se hizo:** la vista quedó como **contenedor**: tiene el estado del recorrido y la conexión con el motor 3D. Lo que se ve encima pasó a seis componentes en `components/mapa3d/`: `AyudaControles`, `BotonCarritoMapa`, `DestinosAereos`, `MenuPausa`, `AvisoCercania` y `PanelCasa`. Las funciones que relacionan el mapa con los espacios del back (`nombreCorto`, `espacioDe`, `espaciosDeLaCasa`, `DESTINOS`) pasaron a `mapa3d/espaciosMapa.js`.
+- **Por qué el estado quedó en la vista:** el motor y la interfaz tienen que ponerse de acuerdo (si se abre el menú, el motor se pausa; si se elige un lugar, se suelta el mouse). Con el estado en el padre común hay un solo lugar que decide, y los hijos solo reciben props.
+- El detalle de cada componente está en `4_GUION_RECORRIDO_VIRTUAL.md`, Parte 1b.
+

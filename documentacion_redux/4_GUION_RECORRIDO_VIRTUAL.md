@@ -16,7 +16,9 @@
 NavCliente / CatalogoView ──clic──> capturarPagina()   (copia la página que se estaba viendo)
         │
         ▼
-App.jsx  ruta /mapa-3d ──> Mapa3DView.jsx   (React: estado, menú, avisos, Redux)
+App.jsx  ruta /mapa-3d ──> Mapa3DView.jsx   (React: estado del recorrido, conexión con el motor, Redux)
+                               │  ├─ components/mapa3d/*.jsx   (lo que se ve encima: menú, avisos, paneles)
+                               │  └─ mapa3d/espaciosMapa.js    (qué espacio del back es cada construcción)
                                │  iniciarMapa(contenedor, opciones)
                                ▼
                            motorMapa.js     (cámara, teclado, mouse, choques, transiciones, día/noche)
@@ -55,7 +57,7 @@ App.jsx  ruta /mapa-3d ──> Mapa3DView.jsx   (React: estado, menú, avisos, R
 
 ## Parte 1: La vista — `views/Mapa3DView.jsx`
 
-*"Este es el único componente de React del recorrido. Arma el motor 3D cuando se monta, lo destruye cuando se desmonta y dibuja encima todo lo que es interfaz."*
+*"Esta vista es el **contenedor** del recorrido: tiene el estado, arma el motor 3D cuando se monta y lo destruye cuando se desmonta. Lo que se ve encima del mapa lo dibujan seis componentes chicos de `components/mapa3d/`, que reciben datos y funciones por props (ver Parte 1b)."*
 
 ### Parámetros (props)
 | Prop | Para qué |
@@ -67,9 +69,9 @@ App.jsx  ruta /mapa-3d ──> Mapa3DView.jsx   (React: estado, menú, avisos, R
 | `detalleAbierto` | si el modal está abierto, el recorrido se pone en pausa |
 
 ### Lee del store (Redux)
-- `state.auth.isLogged`: qué botones muestra el menú (Mis reservas y Cerrar sesión, o Iniciar sesión y Registrarse).
 - `state.espacios.items`: los espacios del back, para saber el nombre y el precio de cada construcción.
-- `state.carrito.avisoMapa`, `state.carrito.data.items.length`, `state.carrito.abierto`: el ícono de aviso y el carrito.
+- `state.carrito.avisoMapa` y `state.carrito.abierto`: el ícono de aviso y si el carrito está abierto (pausa).
+- (`MenuPausa` lee por su cuenta `state.auth.isLogged` y la cantidad del carrito.)
 
 ### Despacha
 - `fetchEspacios()` al montar (`useEffect` con `[dispatch]`).
@@ -111,8 +113,6 @@ App.jsx  ruta /mapa-3d ──> Mapa3DView.jsx   (React: estado, menú, avisos, R
 Además hay un **`useLayoutEffect`**: es como `useEffect`, pero corre **antes de que el navegador pinte**. Se usa para poner el fondo del sitio y la copia de la página en el `<div>` del póster sin que se vea un parpadeo.
 
 ### Métodos
-- `nombreCorto(nombre)`: los nombres del back vienen "Español / English"; devuelve la parte del idioma elegido.
-- `espacioDe(datos)`: busca el espacio del back que corresponde a una construcción del mapa (por tipo, y en las cabañas por una palabra del nombre: `CLAVE_CABANA`).
 - `inspeccionar()`: suelta el mouse sin abrir el menú.
 - `elegir(datos)`: lo que pasa al hacer clic (o E) sobre algo:
   - en el **cartel** → `volverAPagina()`;
@@ -123,19 +123,40 @@ Además hay un **`useLayoutEffect`**: es como `useEffect`, pero corre **antes de
 - `volverAPagina()`: pone `fase = 'vuelta'`.
 - `cambiarSonido()`, `cambiarAerea(valor)`, `aparecerEn(destino)`: sonido, vista aérea y aparecer frente al galpón, la casa o las cabañas (`DESTINOS`).
 - `cerrarCasa()`: cierra el panel de la casa y sigue explorando.
+- `abrirCarritoDesdeMapa()`: cierra el menú y hace `dispatch(abrirCarrito())`.
 
 ### Lo que dibuja (JSX)
 - `.mapa3d-lienzo`: el `<div>` del canvas.
 - `.mapa3d-poster`: la página copiada (o el catálogo si se entró escribiendo la dirección).
-- `.mapa3d-ayuda`: la lista de teclas.
-- `.mapa3d-carrito`: el ícono de aviso del carrito.
 - `.mapa3d-mira`: el puntito del centro de la pantalla (lo que está ahí es lo que se elige con el clic).
-- Botones de la vista aérea, ubicados con `motor.proyectar(...)`.
-- `.mapa3d-menu`: el menú de pausa (con los mismos botones de tema, idioma y carrito que la barra).
-- `.mapa3d-aviso`: "nombre, precio, E Ver detalle" al llegar al frente de una construcción.
-- `.mapa3d-panel`: las habitaciones de la casa principal (cada una abre su detalle).
+- Y los componentes de la Parte 1b, cada uno con su condición.
 
 *"Fíjense que todo es renderizado condicional con `&&`, como vimos: el menú solo existe si `menu` es true, el aviso solo si hay algo `cerca`, etcétera."*
+
+---
+
+## Parte 1b: Los componentes del recorrido — `components/mapa3d/`
+
+*"La vista no dibuja casi nada sola: decide **cuándo** se muestra cada pieza y le pasa por props los datos y las funciones. Cada pieza solo sabe dibujarse. Es el mismo reparto que el catálogo: `CatalogoView` → `EspacioList` → `EspacioCard`."*
+
+| Componente | Cuándo aparece | Props | Qué hace |
+|---|---|---|---|
+| `AyudaControles` | `fase === 'libre'` | `idioma` | la lista de teclas |
+| `BotonCarritoMapa` | `fase === 'libre' && avisoCarrito` | `idioma`, `onAbrir` | ícono con un punto cuando se agregó algo al carrito |
+| `DestinosAereos` | `aerea && aereaLista && !menu` | `idioma`, `proyectar`, `onElegir` | un botón sobre el galpón, la casa y las cabañas; `proyectar` (del motor) pasa el punto 3D a una posición en la pantalla |
+| `MenuPausa` | `fase === 'libre' && menu` | `idioma`, `setIdioma`, `tema`, `onToggleTema`, `onLogout`, `silencio`, `onSeguir`, `onCambiarSonido`, `onAbrirCarrito` | el menú de Escape. Lee del store `isLogged` y la cantidad del carrito, y navega con `fundirYNavegar` |
+| `AvisoCercania` | `cerca && !pausa` | `idioma`, `cerca`, `espacio`, `onElegir` | nombre, precio y botón "E Ver detalle" (o "Volver a la página" frente al cartel) |
+| `PanelCasa` | `verCasa` | `idioma`, `espacios`, `onAbrirDetalle`, `onCerrar` | la lista de habitaciones y el salón de la casa principal |
+
+### `mapa3d/espaciosMapa.js` (JavaScript, sin React)
+- `DESTINOS`: los tres lugares donde se puede aparecer desde la vista aérea.
+- `nombreCorto(nombre, idioma)`: los nombres del back vienen "Español / English"; devuelve la parte del idioma elegido.
+- `espacioDe(datos, espacios)`: busca el espacio del back que corresponde a una construcción (por tipo, y en las cabañas por una palabra del nombre: `CLAVE_CABANA`).
+- `espaciosDeLaCasa(espacios)`: los espacios de la casa principal.
+
+*"Son funciones puras: reciben los espacios y devuelven un resultado. Por eso están afuera del componente y las usan tanto la vista como `AvisoCercania` y `PanelCasa`."*
+
+**Si pregunta por qué el estado sigue en la vista:** *"Porque el motor 3D y las piezas de la interfaz tienen que ponerse de acuerdo: si se abre el menú, el motor se pausa; si se elige un lugar, se suelta el mouse. Si cada componente tuviera su pedazo de estado, tendrían que avisarse entre ellos. Con el estado arriba, en el contenedor, hay un solo lugar que decide y los hijos solo reciben props. Es 'levantar el estado' al padre común."*
 
 ### `views/Mapa3DView.css`
 - Estilos de todo lo anterior. El mapa es `position: fixed` y ocupa la ventana; el resto va encima con `z-index`.

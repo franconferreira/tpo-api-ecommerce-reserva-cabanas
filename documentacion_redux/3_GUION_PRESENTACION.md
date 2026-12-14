@@ -12,21 +12,35 @@
 *"Antes, todo el estado de la app vivía en `App.jsx` y bajaba por props. Lo pasamos a un store global de Redux Toolkit. Les muestro primero la base y después cómo lo usa cada pantalla."*
 
 ### `src/main.jsx`
-- **Qué hace:** es el punto de entrada. Monta `<App />` dentro de `<Provider store={store}>` y `<BrowserRouter>`.
+- **Qué hace:** es el punto de entrada. Monta `<App />` dentro de `<Provider store={store}>`, `<PersistGate persistor={persistor}>` y `<BrowserRouter>`.
 - **Parámetros:** ninguno.
 - **Métodos:** ninguno propio; usa `createRoot(...).render(...)`.
 - *"El `Provider` es lo que permite que cualquier componente, sin importar lo profundo que esté, lea el store."*
+- *"`PersistGate` es de redux-persist: espera a que se recupere el estado guardado antes de mostrar la app. Si no estuviera, `App` arrancaría un instante con la sesión vacía y mandaría al login a alguien que ya estaba logueado."*
 
 ### `src/Redux/store.js`
-- **Qué hace:** crea el store con `configureStore` y registra los 7 reducers: `auth`, `carrito`, `reservas`, `espacios`, `adminEspacios`, `adminReservas` y `adminUsuarios`.
-- **Exporta:** `store`.
+- **Qué hace:** crea el store con `configureStore` y registra los 7 reducers: `auth`, `preferencias`, `carrito`, `reservas`, `espacios`, `adminReservas` y `adminUsuarios`.
+- **Persistencia con redux-persist:**
+  - `persistReducer(config, reducer)` envuelve un reducer y guarda su estado en `localStorage` cada vez que cambia.
+  - `auth` se persiste con `whitelist: ['token', 'rol', 'nombreUsuario', 'isLogged']`: los avisos de error no se guardan.
+  - `preferencias` (idioma y tema) se persiste entero.
+  - El carrito y las reservas no: viven en el back y se vuelven a pedir solos cuando hay sesión.
+  - `persistStore(store)` crea el `persistor`, que al recargar recupera lo guardado.
+  - El `middleware` le dice a Redux Toolkit que no controle las acciones internas de redux-persist (llevan funciones, que no se pueden guardar como texto).
+- **Exporta:** `store` y `persistor`.
 - *"Cada clave es el nombre con el que después leemos el estado: `state.auth`, `state.carrito`, etcétera."*
+
+### `src/Redux/preferenciasSlice.js`
+- **Estado inicial:** `idioma: 'es'`, `tema: 'claro'`.
+- **Reducers sincrónicos:** `cambiarIdioma(idioma)` y `alternarTema()`.
+- *"Antes el idioma y el tema eran `useState` de `App`. Los pasamos al store para que redux-persist los recuerde al recargar."*
 
 ### `src/utils/api.js`
 - **Qué hace:** centraliza la configuración de las llamadas al back.
 - **Exporta:**
   - `API_URL`: `'http://localhost:8080'`.
-  - `conToken()`: devuelve `{ headers: { Authorization: 'Bearer <token>' } }`, leyendo el token de `localStorage`. Se pasa como último argumento a axios en los endpoints protegidos.
+  - `conToken(token)`: devuelve `{ headers: { Authorization: 'Bearer <token>' } }`. Se pasa como último argumento a axios en los endpoints protegidos.
+- *"El token está en el store. Cada thunk lo lee con `getState`, que viene en el segundo parámetro: `async (datos, { getState }) => axios.get(url, conToken(getState().auth.token))`."*
 - *"Antes acá había un `apiFetch` con fetch. Con axios ya no hace falta convertir a JSON ni armar el body a mano."*
 
 ### `src/App.jsx`
@@ -34,8 +48,9 @@
   - redirige según la sesión y el rol;
   - carga el perfil, el carrito y las reservas al iniciar sesión;
   - cierra la sesión.
-- **Estado local que conserva:** `idioma`, `tema`, `isBuzonOpen`, `espacioSeleccionado` (el espacio que muestra el modal de detalle).
-- **Lee del store:** `state.auth` (`token`, `isLogged`, `rol`, `cuentaDesactivada`).
+- **Estado local que conserva:** `isBuzonOpen`, `espacioSeleccionado` (el espacio que muestra el modal de detalle).
+- **Lee del store:** `state.auth` (`token`, `isLogged`, `rol`, `cuentaDesactivada`) y `state.preferencias` (`idioma`, `tema`).
+- **Idioma y tema:** a los hijos les sigue pasando `setIdioma` y `onToggleTema` por props; ahora despachan `cambiarIdioma` y `alternarTema`.
 - **Efectos (`useEffect`):**
   - **Redirección por rol:** el admin no puede ver pantallas de cliente; el cliente logueado sale de `/login`; el visitante no entra a rutas privadas. Al iniciar sesión muestra antes la pantalla de "Bienvenido".
   - `dispatch(fetchPerfil())` cuando hay token y cambia la pantalla, para verificar que la cuenta siga activa.
@@ -58,7 +73,7 @@
 - **Lee del store:** `isLogged`, `rol` y `nombreUsuario` (de `state.auth`); la cantidad de ítems del carrito; la cantidad de notificaciones (de `state.reservas`).
 - **Métodos:**
   - `onAbrirCarrito()`: `dispatch(abrirCarrito())`.
-  - `handleSignOut()`: llama a `onLogout()` y navega al login.
+  - Cerrar sesión llama a `onLogout()` (de `App`), que muestra "Hasta pronto" y recién ahí va al login.
   - `handleToggleIdioma()`: cambia entre español e inglés.
 - *"Antes la cantidad del carrito bajaba por cuatro niveles de props. Ahora `Navigation` la lee directo del store."*
 
@@ -70,10 +85,11 @@
 
 ### `src/Redux/authSlice.js`
 - **Estado inicial:** `token`, `rol`, `nombreUsuario`, `isLogged`, `cuentaDesactivada`, `errorLogin`, `errorRegistro`.
+  - **Persistencia:** `token`, `rol`, `nombreUsuario` e `isLogged` los guarda redux-persist (ver `store.js`). Al recargar (F5) el slice vuelve con esos valores y la sesión sigue abierta. El slice no toca `localStorage`.
 - **Thunks:**
-  - `login(datos)`: `datos = { email, password }`. Hace `POST /api/auth/login`, guarda el token en `localStorage` y devuelve `{ token, rol }`.
-  - `register(datos)`: `datos = { username, nombre, apellido, email, password }`. Hace `POST /api/auth/register` y guarda el token.
-  - `fetchPerfil()`: `GET /api/usuarios/me` con token. Devuelve `rol`, `nombre` y `apellido`.
+  - `login(datos)`: `datos = { email, password }`. Hace `POST /api/auth/login` y devuelve `{ token, rol }`.
+  - `register(datos)`: `datos = { username, nombre, apellido, email, password }`. Hace `POST /api/auth/register` y devuelve `{ token, rol }`.
+  - `fetchPerfil()`: `GET /api/usuarios/me` con el token del store (`getState().auth.token`). Devuelve `rol`, `nombre` y `apellido`.
 - **Reducers sincrónicos:**
   - `logout()`: borra los datos de la sesión.
   - `limpiarAvisos()`: borra los errores y el aviso de cuenta desactivada.
@@ -82,6 +98,9 @@
   - `login.rejected`: si el error es 403 marca `cuentaDesactivada`; si no, `errorLogin`.
   - `fetchPerfil.fulfilled`: arma `nombreUsuario`.
   - `fetchPerfil.rejected` con 401: cierra la sesión y marca `cuentaDesactivada` (el admin dio de baja la cuenta mientras estaba conectada).
+  - `fetchPerfil.rejected` con otro error del back: cierra la sesión (token vencido o inválido: el back responde 500). Si el back no respondió (está apagado), no toca nada.
+- *"¿Por qué el rol también se persiste? Porque `App` decide a qué pantallas puede entrar cada uno apenas arranca, antes de que vuelva `fetchPerfil`. Sin el rol, un admin que recarga en `/admin/espacios` terminaría en el login."*
+- *"Como el slice persistido es el mismo del store, al hacer `logout` (o al vencer el token) redux-persist guarda la sesión vacía: no hay que borrar nada a mano."*
 
 ### `src/views/LoginView.jsx` y `src/views/RegisterView.jsx`
 - **Qué hacen:** arman la pantalla (banner a la izquierda y formulario a la derecha).
@@ -116,12 +135,13 @@
 *"Una vez adentro, el catálogo pide los espacios al back una sola vez y los guarda en el store."*
 
 ### `src/Redux/espaciosSlice.js`
-- **Estado inicial:** `items`, `loading`, `error`, `fechasOcupadas`.
-- **Thunks** (endpoints públicos, sin token):
-  - `fetchEspacios()`: `GET /api/espacios`.
+*"Es el único slice de espacios: lo usan el catálogo, el recorrido virtual y el panel del admin (Parte 7)."*
+- **Estado inicial:** `items`, `loading`, `error`, `fechasOcupadas`, y para el panel del admin `errorAdmin`, `exito` y `guardadoId`.
+- **Thunks de lectura:**
+  - `fetchEspacios(esAdmin)`: sin argumento hace `GET /api/espacios` (público, solo los activos). Con `true` hace `GET /api/admin/espacios` con token (todos, también los que están en mantenimiento).
   - `fetchFechasOcupadas(espacioId)`: `GET /api/espacios/:id/fechas-ocupadas`.
 - **`extraReducers`:**
-  - `fetchEspacios`: `pending` prende `loading`; `fulfilled` guarda `items`; `rejected` guarda el mensaje de `error`.
+  - `fetchEspacios`: `pending` prende `loading` y borra los mensajes anteriores; `fulfilled` guarda `items`; `rejected` guarda el mensaje de `error`.
   - `fetchFechasOcupadas`: `pending` vacía las fechas (para no mostrar las del espacio anterior); `fulfilled` las guarda.
 
 ### `src/views/CatalogoView.jsx`
@@ -286,32 +306,34 @@
 - **Parámetros:** `idioma`, `setIdioma`, `tema`, `onToggleTema`, `onLogout`, `onAbrirDetalle`, `detalleAbierto`.
 - **Lee del store:**
   - `state.espacios.items`: nombre y precio de cada construcción.
-  - `state.auth.isLogged`: qué opciones muestra el menú de pausa.
-  - `state.carrito`: `avisoMapa`, `abierto` y la cantidad de ítems.
+  - `state.carrito`: `avisoMapa` y `abierto`.
+  - Su hijo `MenuPausa` lee `state.auth.isLogged` (qué opciones muestra) y la cantidad de ítems del carrito.
 - **Efectos con Redux:**
   - `dispatch(fetchEspacios())` al entrar.
   - `dispatch(setAbrirAlAgregar(false))` al entrar y `(true)` al salir, para que agregar al carrito no abra el panel mientras se recorre.
 - **Métodos principales:**
-  - `espacioDe(datos)`: busca en el store el espacio que corresponde a una construcción del mapa.
+  - `espacioDe(datos, espacios)` (de `mapa3d/espaciosMapa.js`): busca el espacio que corresponde a una construcción del mapa.
   - `elegir(datos)`: abre el detalle con `onAbrirDetalle(espacio)`, o la lista de habitaciones si es la casa.
   - `cambiarAerea(valor)`, `aparecerEn(destino)`, `cambiarSonido()`, `volverAPagina()`: controles del recorrido.
   - El botón de carrito del menú de pausa hace `dispatch(abrirCarrito())`.
-- *"La parte 3D (cámara, terreno, sonido) vive en `src/mapa3d/` y no usa Redux. Esta pantalla es el puente entre el 3D y el resto del sitio."*
+- **Componentes hijos** (`components/mapa3d/`): `AyudaControles`, `BotonCarritoMapa`, `DestinosAereos`, `MenuPausa`, `AvisoCercania` y `PanelCasa`. El detalle está en `4_GUION_RECORRIDO_VIRTUAL.md`, Parte 1b.
+- *"La parte 3D (cámara, terreno, sonido) vive en `src/mapa3d/` y no usa Redux. Esta pantalla es el contenedor: el puente entre el 3D y el resto del sitio. La interfaz de encima la dibujan sus componentes hijos."*
 
 ---
 
 ## Parte 7: Administración, espacios (`/admin/espacios`)
 
-*"En el panel de administración cada sección tiene su propio slice. Además, mostramos cuándo conviene estado local."*
+*"Los espacios del admin usan el mismo slice que el catálogo. Reservas y usuarios del admin tienen su propio slice porque son otros datos. Además, mostramos cuándo conviene estado local."*
 
-### `src/Redux/adminEspaciosSlice.js`
-- **Estado inicial:**
-  - `items`, `loading`.
-  - `error`: puede ser `'crear'`, `'precio'` o `'estado'`.
+### `src/Redux/espaciosSlice.js` (la parte del admin)
+- *"Antes había un `adminEspaciosSlice` aparte, con su propia lista. Eran los mismos espacios guardados dos veces: si el admin cambiaba un precio, se actualizaba una lista y la otra quedaba vieja. Ahora hay una sola lista, `state.espacios.items`."*
+- *"En el back sí siguen las dos rutas, y eso tiene una razón: la pública no pide token y devuelve solo los activos; la del admin pide token de administrador y devuelve también los que están en mantenimiento. Por eso `fetchEspacios` recibe `esAdmin` y elige la ruta."*
+- **Estado del admin:**
+  - `errorAdmin`: puede ser `'crear'`, `'precio'` o `'estado'`.
   - `exito`: el último cambio que salió bien, para mostrar el mensaje.
   - `guardadoId`: qué fila muestra el ✓ de guardado.
 - **Thunks** (con token):
-  - `fetchAdminEspacios()`: `GET /api/admin/espacios`.
+  - `fetchEspacios(true)`: `GET /api/admin/espacios`.
   - `crearEspacio(nuevoEspacio)`: `POST`, con `nuevoEspacio = { nombre, precioBase, tipo, descripcion, imagenes }`.
   - `actualizarEspacio(espacioEditado)`: `PUT /:id`.
   - `cambiarEstadoEspacio(espacio)`: si está activo, `DELETE` (lo pone en mantenimiento); si no, `PATCH /:id/restaurar`.
@@ -328,7 +350,7 @@
 ### `src/components/admin/espacios/AdminEspacioForm.jsx`
 - **Parámetros:** `idioma`.
 - **Estado local:** `nombre`, `precioBase`, `tipo`, `descripcion`, `imagenes` (la URL escrita), `subidas` (las URLs de imágenes subidas desde la computadora), `subiendo` y `error`.
-- **Lee del store:** `state.adminEspacios.error`.
+- **Lee del store:** `state.espacios.errorAdmin`.
 - **Métodos:**
   - Un `handle...Change(e)` por cada campo.
   - `handleArchivos(e)`: sube cada imagen elegida con `subirImagen` y la agrega a `subidas`.
@@ -337,8 +359,8 @@
 
 ### `src/components/admin/espacios/AdminEspacios.jsx`
 - **Parámetros:** `idioma`.
-- **Lee del store:** `items`, `error`, `exito` y `guardadoId`.
-- **Efecto:** `dispatch(fetchAdminEspacios())`.
+- **Lee del store:** `items`, `errorAdmin`, `exito` y `guardadoId` de `state.espacios`.
+- **Efecto:** `dispatch(fetchEspacios(true))`.
 - **Métodos:**
   - `handleGuardarPrecio(espacio, precioEscrito)`: valida el precio y hace `dispatch(actualizarEspacio({ ...espacio, precioBase }))`.
   - `handleToggleEstado(espacio)`: `dispatch(cambiarEstadoEspacio(espacio))`.
@@ -404,7 +426,8 @@
 ## Cierre
 
 *"En resumen:*
-- *un solo store con siete slices, uno por tema;*
+- *un solo store con siete slices, uno por tema, sin datos repetidos;*
+- *la sesión, el idioma y el tema sobreviven al F5 gracias a redux-persist;*
 - *los componentes leen con `useSelector` y piden cambios con `dispatch`;*
 - *todo lo que va al back pasa por thunks con axios, que manejan los estados de carga, éxito y error en un solo lugar;*
 - *y el estado que es de un solo componente quedó local.*

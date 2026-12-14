@@ -4,21 +4,22 @@ import AdminEspacioForm from './AdminEspacioForm'
 import AdminEspacioRow from './AdminEspacioRow'
 import textos from '../../../i18n/textos'
 import {
-  fetchAdminEspacios,
+  fetchEspacios,
   actualizarEspacio,
   cambiarEstadoEspacio
-} from '../../../Redux/adminEspaciosSlice'
+} from '../../../Redux/espaciosSlice'
 import './AdminEspacios.css'
 import { EsquinasPanel } from '../../ornamentos/Ornamentos'
 
 function AdminEspacios({ idioma }) {
   const dispatch = useDispatch()
-  const { items: espacios, error, exito, guardadoId } = useSelector((state) => state.adminEspacios)
+  const { items: espacios, errorAdmin: error, exito, guardadoId } = useSelector((state) => state.espacios)
   const [errorPrecio, setErrorPrecio] = useState('')
   const t = textos[idioma].adminEspacios
 
   useEffect(() => {
-    dispatch(fetchAdminEspacios())
+    // true: pide la lista del admin (incluye los espacios en mantenimiento)
+    dispatch(fetchEspacios(true))
   }, [dispatch])
 
   // Un único PUT cuando el admin confirma con el botón Guardar.

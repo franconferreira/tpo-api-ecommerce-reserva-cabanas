@@ -16,16 +16,17 @@ Los diagramas están en **Mermaid**: GitHub, VS Code (con la extensión *Markdow
 
 ```mermaid
 flowchart LR
-    main["main.jsx<br/>&lt;Provider store&gt;"] --> store{{"store.js<br/>configureStore"}}
-    store --> auth{{"authSlice<br/>state.auth"}}
+    main["main.jsx<br/>&lt;Provider store&gt;<br/>&lt;PersistGate&gt;"] --> store{{"store.js<br/>configureStore"}}
+    store --> auth{{"authSlice<br/>state.auth<br/>(persistido)"}}
+    store --> pref{{"preferenciasSlice<br/>state.preferencias<br/>(persistido)"}}
+    auth & pref <-.->|"redux-persist"| LS0[("localStorage<br/>persist:auth<br/>persist:preferencias")]
     store --> carrito{{"carritoSlice<br/>state.carrito"}}
     store --> reservas{{"reservasSlice<br/>state.reservas"}}
     store --> espacios{{"espaciosSlice<br/>state.espacios"}}
-    store --> aEsp{{"adminEspaciosSlice<br/>state.adminEspacios"}}
     store --> aRes{{"adminReservasSlice<br/>state.adminReservas"}}
     store --> aUsu{{"adminUsuariosSlice<br/>state.adminUsuarios"}}
-    api["utils/api.js<br/>API_URL + conToken()"]
-    auth & carrito & reservas & espacios & aEsp & aRes & aUsu --> api
+    api["utils/api.js<br/>API_URL + conToken(token)"]
+    auth & carrito & reservas & espacios & aRes & aUsu --> api
     api ==> back[("Back Spring Boot<br/>localhost:8080")]
 ```
 
@@ -42,9 +43,9 @@ sequenceDiagram
     T->>R: login.pending (se borran errores anteriores)
     T->>B: axios.post(datos)
     B-->>T: { token, rol }
-    T->>T: localStorage.setItem('jwtToken', token)
     T->>R: login.fulfilled (payload = { token, rol })
-    R->>R: state.isLogged = true, state.rol = rol
+    R->>R: state.token = token, state.isLogged = true, state.rol = rol
+    R->>R: redux-persist guarda token, rol e isLogged en localStorage
     R-->>A: el estado cambió: se vuelven a dibujar
     A->>A: App redirige según el rol
 ```
@@ -62,6 +63,9 @@ flowchart TB
     carrito{{carritoSlice}}
     reservas{{reservasSlice}}
 
+    pref{{preferenciasSlice}}
+    App -.->|"idioma, tema"| pref
+    App -->|"cambiarIdioma, alternarTema"| pref
     App -.-> auth
     App -->|"fetchPerfil, logout"| auth
     App -->|"fetchCarrito, vaciarCarrito"| carrito
@@ -171,15 +175,20 @@ flowchart TB
 
 ```mermaid
 flowchart TB
-    MV["views/Mapa3DView.jsx"]
+    MV["views/Mapa3DView.jsx<br/>(contenedor)"]
+    MP["components/mapa3d/MenuPausa.jsx"]
+    hijos["AyudaControles, BotonCarritoMapa,<br/>DestinosAereos, AvisoCercania, PanelCasa"]
     espacios{{espaciosSlice}}
     carrito{{carritoSlice}}
     auth{{authSlice}}
+    MV -->|"datos y funciones por props"| MP
+    MV -->|"datos y funciones por props"| hijos
     MV -->|"fetchEspacios()"| espacios
     MV -.->|"items: nombre y precio de cada construcción"| espacios
-    MV -.->|"isLogged: opciones del menú de pausa"| auth
+    MP -.->|"isLogged: opciones del menú de pausa"| auth
+    MP -.->|"cantidad de ítems"| carrito
     MV -->|"setAbrirAlAgregar(false) al entrar, (true) al salir"| carrito
-    MV -.->|"avisoMapa, abierto, cantidad"| carrito
+    MV -.->|"avisoMapa, abierto"| carrito
     MV -->|"abrirCarrito()"| carrito
     MV -->|"onAbrirDetalle(espacio) por props"| App["App.jsx<br/>abre el modal de detalle"]
 ```
@@ -193,13 +202,13 @@ flowchart TB
     AEV["views/AdminEspaciosView.jsx"] --> AE["components/admin/espacios/AdminEspacios.jsx"]
     AEV --> AEF["AdminEspacioForm.jsx"]
     AE --> AER["AdminEspacioRow.jsx<br/>(precio en estado local)"]
-    aEsp{{adminEspaciosSlice}}
-    AE -->|"fetchAdminEspacios(), actualizarEspacio(), cambiarEstadoEspacio()"| aEsp
-    AE -.->|"items, error, exito, guardadoId"| aEsp
+    aEsp{{"espaciosSlice<br/>(el mismo del catálogo)"}}
+    AE -->|"fetchEspacios(true), actualizarEspacio(), cambiarEstadoEspacio()"| aEsp
+    AE -.->|"items, errorAdmin, exito, guardadoId"| aEsp
     AER -->|"onGuardarPrecio, onToggleEstado por props"| AE
     AEF -->|"crearEspacio(datos)"| aEsp
     AEF -->|"subirImagen(archivo)"| aEsp
-    AEF -.->|"error"| aEsp
+    AEF -.->|"errorAdmin"| aEsp
     aEsp ==>|"GET/POST/PUT/DELETE/PATCH /api/admin/espacios<br/>POST /api/admin/imagenes"| back[(Back)]
 ```
 
@@ -233,15 +242,15 @@ flowchart TB
 
 ## 10. Tabla resumen: qué pantalla usa qué slice
 
-| Pantalla | auth | carrito | reservas | espacios | adminEspacios | adminReservas | adminUsuarios |
-|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
-| Todas (App, barra, layout) | ✓ | ✓ | ✓ | | | | |
-| Login / Registro | ✓ | | | | | | |
-| Catálogo | | | | ✓ | | | |
-| Detalle (modal) | ✓ | ✓ | | ✓ | | | |
-| Carrito y checkout | | ✓ | | | | | |
-| Mis reservas y buzón | | | ✓ | | | | |
-| Recorrido virtual | ✓ | ✓ | | ✓ | | | |
-| Admin: espacios | | | | | ✓ | | |
-| Admin: reservas | | | | | | ✓ | |
-| Admin: usuarios | | | | | | | ✓ |
+| Pantalla | auth | carrito | reservas | espacios | adminReservas | adminUsuarios |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|
+| Todas (App, barra, layout) | ✓ | ✓ | ✓ | | | |
+| Login / Registro | ✓ | | | | | |
+| Catálogo | | | | ✓ | | |
+| Detalle (modal) | ✓ | ✓ | | ✓ | | |
+| Carrito y checkout | | ✓ | | | | |
+| Mis reservas y buzón | | | ✓ | | | |
+| Recorrido virtual | ✓ | ✓ | | ✓ | | |
+| Admin: espacios | | | | ✓ | | |
+| Admin: reservas | | | | | ✓ | |
+| Admin: usuarios | | | | | | ✓ |

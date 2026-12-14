@@ -13,6 +13,7 @@ import AdminReservasView from './views/AdminReservasView'
 import AdminUsuariosView from './views/AdminUsuariosView'
 import Mapa3DView from './views/Mapa3DView'
 import { fetchPerfil, logout } from './Redux/authSlice'
+import { cambiarIdioma, alternarTema } from './Redux/preferenciasSlice'
 import { fetchCarrito, vaciarCarrito } from './Redux/carritoSlice'
 import { fetchMisReservas, limpiarReservas } from './Redux/reservasSlice'
 import { mostrarMensaje } from './utils/pantallaMensaje'
@@ -24,19 +25,14 @@ function App() {
   const dispatch = useDispatch()
   const { token, isLogged, rol: rolUsuario, cuentaDesactivada } = useSelector((state) => state.auth)
 
-  // Estados de interfaz: quedan locales porque solo los maneja App y los pasa a pocos hijos
-  const [idioma, setIdioma] = useState('es')
-  // Modo claro (Vitral del Alba) u oscuro (Luz de Luna): la clase del tema va en el contenedor de toda la app
-  const [tema, setTema] = useState('claro')
+  // Idioma y tema: están en el store (preferenciasSlice) para que redux-persist los guarde al recargar.
+  // A los hijos se les sigue pasando setIdioma por props, que ahora despacha la acción.
+  const { idioma, tema } = useSelector((state) => state.preferencias)
+  const setIdioma = (valor) => dispatch(cambiarIdioma(valor))
+
+  // Estados de interfaz: quedan locales porque solo los maneja App y no hace falta recordarlos
   const [espacioSeleccionado, setEspacioSeleccionado] = useState(null)
   const [isBuzonOpen, setIsBuzonOpen] = useState(false)
-
-  // Al levantar la app, aseguramos arrancar sin usuario logueado previo
-  useEffect(() => {
-    localStorage.removeItem('jwtToken')
-    localStorage.removeItem('rolUsuario')
-    localStorage.removeItem('notificacionesLeidas')
-  }, [])
 
   // Redirección de rutas según rol y autenticación usando useNavigate y useLocation (visto en Clase 10)
   useEffect(() => {
@@ -96,11 +92,11 @@ function App() {
     }
   }, [token, rolUsuario, dispatch])
 
-  // Si el back avisó que la cuenta fue desactivada con la sesión abierta, se limpia la sesión y se vuelve al login.
-  // Se mira si todavía hay token guardado para hacerlo una sola vez (y no cuando falla el login de una cuenta desactivada).
+  // Si el back avisó que la cuenta fue desactivada (authSlice ya borró la sesión), se limpian el carrito
+  // y las reservas y se vuelve al login. También pasa si falla el login de una cuenta desactivada: ahí ya se
+  // está en el login y no cambia nada.
   useEffect(() => {
-    if (cuentaDesactivada && localStorage.getItem('jwtToken')) {
-      localStorage.removeItem('jwtToken')
+    if (cuentaDesactivada) {
       dispatch(vaciarCarrito())
       dispatch(limpiarReservas())
       setIsBuzonOpen(false)
@@ -111,8 +107,7 @@ function App() {
   // Cerrar sesión: pantalla de "Hasta pronto" y, ya tapado todo, se limpia la sesión y se va al login
   const handleLogout = () => {
     mostrarMensaje(textos[idioma].comun.despedida, () => {
-      localStorage.removeItem('jwtToken')
-      dispatch(logout())
+      dispatch(logout()) // redux-persist guarda la sesión vacía
       dispatch(vaciarCarrito())
       dispatch(limpiarReservas())
       setIsBuzonOpen(false)
@@ -121,7 +116,7 @@ function App() {
   }
 
   const handleToggleTema = () => {
-    setTema(tema === 'claro' ? 'oscuro' : 'claro')
+    dispatch(alternarTema())
   }
 
   const handleAbrirDetalle = (espacio) => {

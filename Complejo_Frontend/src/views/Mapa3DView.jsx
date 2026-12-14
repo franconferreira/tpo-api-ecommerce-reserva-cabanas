@@ -5,25 +5,15 @@ import { fetchEspacios } from '../Redux/espaciosSlice'
 import { abrirCarrito, setAbrirAlAgregar } from '../Redux/carritoSlice'
 import { iniciarMapa } from '../mapa3d/motorMapa'
 import { dibujarPoster, leerCaptura, olvidarCaptura } from '../mapa3d/posterPagina'
+import { espacioDe, espaciosDeLaCasa } from '../mapa3d/espaciosMapa'
 import CatalogoView from './CatalogoView'
-import { BotonTema } from '../components/ornamentos/Ornamentos'
-import { CONSTRUCCIONES, LLEGADA, SENDEROS, aTerreno } from '../mapa3d/plano'
-import { fundirYNavegar } from '../utils/fundido'
-import textos from '../i18n/textos'
+import AyudaControles from '../components/mapa3d/AyudaControles'
+import BotonCarritoMapa from '../components/mapa3d/BotonCarritoMapa'
+import DestinosAereos from '../components/mapa3d/DestinosAereos'
+import MenuPausa from '../components/mapa3d/MenuPausa'
+import AvisoCercania from '../components/mapa3d/AvisoCercania'
+import PanelCasa from '../components/mapa3d/PanelCasa'
 import './Mapa3DView.css'
-
-// Palabra del nombre que identifica a cada cabaña del mapa (variante del modelo) entre los espacios del back
-const CLAVE_CABANA = { cedro: 'Cedro', pinos: 'Pinos', roble: 'Roble', arroyo: 'Ciprés' } // la variante "arroyo" del modelo es la Cabaña del Ciprés
-const TIPOS_CASA = ['HABITACION_CASA_PRINCIPAL', 'SALON_COMIDA_CASA_PRINCIPAL']
-
-// Lugares donde se puede aparecer desde la vista aérea: frente al galpón, frente a la casa y en el cruce de las cabañas
-const porId = Object.fromEntries(CONSTRUCCIONES.map((c) => [c.id, c]))
-const cruceCabanas = SENDEROS[0].puntos[SENDEROS[0].puntos.length - 1]
-const DESTINOS = [
-  { clave: 'irGalpon', punto: aTerreno(porId.galpon, 0, LLEGADA.galpon + 3), mira: [porId.galpon.x, porId.galpon.z] },
-  { clave: 'irCasa', punto: aTerreno(porId.casa, 0, LLEGADA.casa + 2), mira: [porId.casa.x, porId.casa.z] },
-  { clave: 'irCabanas', punto: cruceCabanas, mira: [porId.pinos.x, porId.pinos.z] }
-]
 
 // Recorrido virtual en primera persona. El mapa sigue el tema del sitio (oscuro = noche).
 // Clic en una cabaña o en el galpón abre su detalle; en la casa principal, la lista de sus espacios.
@@ -38,11 +28,11 @@ const DESTINOS = [
 // muestran acá). Al inspeccionar un lugar se libera el mouse y al cerrar se vuelve directo al recorrido.
 // F pasa a una vista aérea con botones para aparecer frente al galpón, la casa o las cabañas, y M silencia el sonido.
 // El póster del cartel de la entrada (clic o E) lleva de vuelta a la página que muestra.
+//
+// Esta vista es el contenedor: tiene el estado del recorrido y la conexión con el motor 3D (src/mapa3d, JavaScript
+// sin React). Lo que se ve encima del mapa son componentes de components/mapa3d que reciben datos y funciones por props.
 function Mapa3DView({ idioma, setIdioma, tema, onToggleTema, onLogout, onAbrirDetalle, detalleAbierto }) {
-  const t = textos[idioma].mapa
-  const tNav = textos[idioma].nav
   const navigate = useNavigate()
-  const isLogged = useSelector((state) => state.auth.isLogged)
   const [menu, setMenu] = useState(false) // menú de Escape
   const [aerea, setAerea] = useState(false) // vista aérea (tecla F)
   const [silencio, setSilencio] = useState(false) // sonido apagado (tecla M)
@@ -72,25 +62,11 @@ function Mapa3DView({ idioma, setIdioma, tema, onToggleTema, onLogout, onAbrirDe
 
   // En el recorrido, agregar al carrito no abre el panel: aparece el ícono del carrito con un aviso
   const avisoCarrito = useSelector((state) => state.carrito.avisoMapa)
-  const cantidadCarrito = useSelector((state) => state.carrito.data.items.length)
   const carritoAbierto = useSelector((state) => state.carrito.abierto)
   useEffect(() => {
     dispatch(setAbrirAlAgregar(false))
     return () => dispatch(setAbrirAlAgregar(true))
   }, [dispatch])
-
-  // Nombre en el idioma elegido ("Cabaña del Cedro / Cedar Hollow Cabin")
-  const nombreCorto = (nombre) => {
-    const partes = nombre.split('/')
-    return (idioma === 'en' && partes[1] ? partes[1] : partes[0]).trim()
-  }
-
-  // Espacio del back que corresponde a una construcción del mapa
-  const espacioDe = (datos) => {
-    if (datos.tipo === 'cabana') return espacios.find((e) => e.tipo === 'CABANA' && e.nombre.includes(CLAVE_CABANA[datos.variante]))
-    if (datos.tipo === 'galpon') return espacios.find((e) => e.tipo === 'GALPON_FIESTAS')
-    return null
-  }
 
   // Inspeccionar: se libera el mouse (sin abrir el menú) y se frena el recorrido
   const inspeccionar = () => {
@@ -108,7 +84,7 @@ function Mapa3DView({ idioma, setIdioma, tema, onToggleTema, onLogout, onAbrirDe
       setVerCasa(true)
       return
     }
-    const espacio = espacioDe(datos)
+    const espacio = espacioDe(datos, espacios)
     if (espacio) {
       inspeccionar()
       onAbrirDetalle(espacio)
@@ -332,125 +308,50 @@ function Mapa3DView({ idioma, setIdioma, tema, onToggleTema, onLogout, onAbrirDe
     seguirExplorando() // el botón es un clic, así que el navegador deja volver a tomar el mouse
   }
 
-  const espacioCerca = cerca ? espacioDe(cerca) : null
-  const espaciosCasa = espacios.filter((e) => TIPOS_CASA.includes(e.tipo))
+  const abrirCarritoDesdeMapa = () => {
+    setMenu(false)
+    dispatch(abrirCarrito())
+  }
 
   return (
     <div className={`mapa3d-pagina ${pausa ? '' : 'explorando'}`}>
       <div ref={contenedorRef} className="mapa3d-lienzo" />
 
       {/* la página del póster: se ve durante las transiciones y después queda invisible (para redibujar el póster) */}
-      {(
-        <div ref={posterRef} className="mapa3d-poster" aria-hidden="true">
-          {!captura && <CatalogoView idioma={idioma} onAbrirDetalle={() => {}} />}
-        </div>
-      )}
-
-      {fase === 'libre' && (
-      <div className="mapa3d-ayuda">
-        <span className="mapa3d-titulo">{t.titulo}</span>
-        <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> {t.ayudaCaminar}</span>
-        <span><kbd>Shift</kbd> {t.ayudaCorrer}</span>
-        <span>{t.ayudaMirar}</span>
-        <span>{t.ayudaElegir}</span>
-        <span><kbd>F</kbd> {t.ayudaAerea}</span>
-        <span><kbd>M</kbd> {t.ayudaSonido}</span>
-        <span><kbd>C</kbd> {t.ayudaTema}</span>
-        <span><kbd>Esc</kbd> {t.ayudaEsc}</span>
+      <div ref={posterRef} className="mapa3d-poster" aria-hidden="true">
+        {!captura && <CatalogoView idioma={idioma} onAbrirDetalle={() => {}} />}
       </div>
-      )}
 
-      {fase === 'libre' && avisoCarrito && (
-        <button type="button" className="mapa3d-carrito" onClick={() => { setMenu(false); dispatch(abrirCarrito()) }} aria-label={tNav.carrito}>
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M3 4h2l2.4 10.2a1.5 1.5 0 0 0 1.5 1.1h7.6a1.5 1.5 0 0 0 1.5-1.1L20 8H6.2" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-            <circle cx="9.5" cy="19.5" r="1.4" fill="currentColor" />
-            <circle cx="16.5" cy="19.5" r="1.4" fill="currentColor" />
-          </svg>
-          <span className="mapa3d-carrito-punto" />
-        </button>
-      )}
+      {fase === 'libre' && <AyudaControles idioma={idioma} />}
+
+      {fase === 'libre' && avisoCarrito && <BotonCarritoMapa idioma={idioma} onAbrir={abrirCarritoDesdeMapa} />}
 
       {!pausa && <div className="mapa3d-mira" />}
 
       {aerea && aereaLista && !menu && (
-        <>
-          <div className="mapa3d-aviso mapa3d-aviso-aerea">{t.aereaAyuda}</div>
-          {DESTINOS.map((d) => {
-            const p = motorRef.current.proyectar(d.punto[0], 4, d.punto[1])
-            return p.visible && (
-              <button key={d.clave} type="button" className="mapa3d-destino" style={{ left: p.x, top: p.y }} onClick={() => aparecerEn(d)}>
-                {t[d.clave]}
-              </button>
-            )
-          })}
-        </>
+        <DestinosAereos idioma={idioma} proyectar={motorRef.current.proyectar} onElegir={aparecerEn} />
       )}
 
       {fase === 'libre' && menu && (
-        <div className="mapa3d-menu" role="dialog" aria-label={t.pausa}>
-          <h3>{t.pausa}</h3>
-          <button type="button" className="mapa3d-boton" onClick={seguirExplorando}>{t.seguir}</button>
-          <button type="button" onClick={() => fundirYNavegar(navigate, '/catalogo')}>{tNav.explorar}</button>
-          {isLogged ? (
-            <>
-              <button type="button" onClick={() => fundirYNavegar(navigate, '/mis-reservas')}>{tNav.misReservas}</button>
-              <button type="button" onClick={onLogout}>{tNav.cerrarSesion}</button>
-            </>
-          ) : (
-            <>
-              <button type="button" onClick={() => fundirYNavegar(navigate, '/login')}>{tNav.iniciarSesion}</button>
-              <button type="button" onClick={() => fundirYNavegar(navigate, '/register')}>{tNav.registrarse}</button>
-            </>
-          )}
-          <button type="button" onClick={cambiarSonido}>{silencio ? t.sonidoNo : t.sonidoSi}</button>
-          {/* los mismos botones de idioma y de tema que tiene la barra del sitio */}
-          <div className="mapa3d-menu-fila">
-            {isLogged && (
-              // el mismo botón de carrito que tiene la barra del sitio
-              <button type="button" className="nav-icon-btn nav-btn-cart" onClick={() => { setMenu(false); dispatch(abrirCarrito()) }} title={tNav.carrito} aria-label={tNav.carrito}>
-                <svg className="nav-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <circle cx="8" cy="21" r="1" />
-                  <circle cx="19" cy="21" r="1" />
-                  <path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12" />
-                </svg>
-                {cantidadCarrito > 0 && <span className="nav-icon-badge">{cantidadCarrito}</span>}
-              </button>
-            )}
-            <BotonTema tema={tema} onToggle={onToggleTema} idioma={idioma} />
-            <button type="button" className="nav-btn-lang" onClick={() => setIdioma(idioma === 'es' ? 'en' : 'es')}>{tNav.idioma}</button>
-          </div>
-        </div>
+        <MenuPausa
+          idioma={idioma}
+          setIdioma={setIdioma}
+          tema={tema}
+          onToggleTema={onToggleTema}
+          onLogout={onLogout}
+          silencio={silencio}
+          onSeguir={seguirExplorando}
+          onCambiarSonido={cambiarSonido}
+          onAbrirCarrito={abrirCarritoDesdeMapa}
+        />
       )}
 
       {cerca && !pausa && (
-        <div className="mapa3d-aviso">
-          <strong>{cerca.tipo === 'cartel' ? t.volverPagina : espacioCerca ? nombreCorto(espacioCerca.nombre) : cerca.nombre}</strong>
-          {espacioCerca && (
-            <span>{t.desde} USD ${espacioCerca.precioBase} {t.porNoche}</span>
-          )}
-          <button type="button" className="mapa3d-boton" onClick={() => elegir(cerca)}>
-            <kbd>E</kbd> {cerca.tipo === 'cartel' ? '' : t.verDetalle}
-          </button>
-        </div>
+        <AvisoCercania idioma={idioma} cerca={cerca} espacio={espacioDe(cerca, espacios)} onElegir={() => elegir(cerca)} />
       )}
 
       {verCasa && (
-        <div className="mapa3d-panel">
-          <h3>{t.habitaciones}</h3>
-          {espaciosCasa.length === 0 && <p>{t.sinDatos}</p>}
-          <ul>
-            {espaciosCasa.map((e) => (
-              <li key={e.id}>
-                <button type="button" onClick={() => onAbrirDetalle(e)}>
-                  <span>{nombreCorto(e.nombre).replace('Casa Principal - ', '')}</span>
-                  {e.precioBase > 0 && <span className="mapa3d-precio">USD ${e.precioBase}</span>}
-                </button>
-              </li>
-            ))}
-          </ul>
-          <button type="button" className="mapa3d-boton" onClick={cerrarCasa}>{t.cerrar}</button>
-        </div>
+        <PanelCasa idioma={idioma} espacios={espaciosDeLaCasa(espacios)} onAbrirDetalle={onAbrirDetalle} onCerrar={cerrarCasa} />
       )}
     </div>
   )

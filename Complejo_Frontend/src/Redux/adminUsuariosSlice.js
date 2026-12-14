@@ -4,25 +4,25 @@ import { API_URL, conToken } from '../utils/api'
 
 const URL = `${API_URL}/api/admin/usuarios`
 
-export const fetchUsuarios = createAsyncThunk('adminUsuarios/fetchUsuarios', async () => {
-  const { data } = await axios.get(URL, conToken())
+export const fetchUsuarios = createAsyncThunk('adminUsuarios/fetchUsuarios', async (_, { getState }) => {
+  const { data } = await axios.get(URL, conToken(getState().auth.token))
   return data
 })
 
 // Activo → se da de baja (DELETE). Desactivado → se restaura (PATCH).
-export const cambiarEstadoUsuario = createAsyncThunk('adminUsuarios/cambiarEstadoUsuario', async (usuario) => {
+export const cambiarEstadoUsuario = createAsyncThunk('adminUsuarios/cambiarEstadoUsuario', async (usuario, { getState }) => {
   if (usuario.activo) {
-    await axios.delete(`${URL}/${usuario.id}`, conToken())
+    await axios.delete(`${URL}/${usuario.id}`, conToken(getState().auth.token))
   } else {
-    await axios.patch(`${URL}/${usuario.id}/restaurar`, null, conToken())
+    await axios.patch(`${URL}/${usuario.id}/restaurar`, null, conToken(getState().auth.token))
   }
   return { id: usuario.id, activo: !usuario.activo }
 })
 
 // El back devuelve el usuario actualizado (sin la contraseña)
-export const cambiarRolUsuario = createAsyncThunk('adminUsuarios/cambiarRolUsuario', async (usuario) => {
+export const cambiarRolUsuario = createAsyncThunk('adminUsuarios/cambiarRolUsuario', async (usuario, { getState }) => {
   const nuevoRol = usuario.rol === 'ROLE_ADMIN' ? 'ROLE_CLIENTE' : 'ROLE_ADMIN'
-  const { data } = await axios.put(`${URL}/${usuario.id}/rol`, { rol: nuevoRol }, conToken())
+  const { data } = await axios.put(`${URL}/${usuario.id}/rol`, { rol: nuevoRol }, conToken(getState().auth.token))
   return data
 })
 

@@ -4,18 +4,18 @@ import { API_URL, conToken } from '../utils/api'
 
 const URL = `${API_URL}/api/reservas`
 
-export const fetchMisReservas = createAsyncThunk('reservas/fetchMisReservas', async () => {
-  const { data } = await axios.get(`${URL}/mis-reservas`, conToken())
+export const fetchMisReservas = createAsyncThunk('reservas/fetchMisReservas', async (_, { getState }) => {
+  const { data } = await axios.get(`${URL}/mis-reservas`, conToken(getState().auth.token))
   return data
 })
 
-export const cancelarReserva = createAsyncThunk('reservas/cancelarReserva', async (id) => {
-  await axios.delete(`${URL}/${id}`, conToken())
+export const cancelarReserva = createAsyncThunk('reservas/cancelarReserva', async (id, { getState }) => {
+  await axios.delete(`${URL}/${id}`, conToken(getState().auth.token))
   return id
 })
 
-export const leerNotificacion = createAsyncThunk('reservas/leerNotificacion', async (id) => {
-  await axios.patch(`${URL}/${id}/leer-notificacion`, null, conToken())
+export const leerNotificacion = createAsyncThunk('reservas/leerNotificacion', async (id, { getState }) => {
+  await axios.patch(`${URL}/${id}/leer-notificacion`, null, conToken(getState().auth.token))
   return id
 })
 

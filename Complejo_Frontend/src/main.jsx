@@ -4,14 +4,19 @@ import App from './App.jsx'
 import './index.css'
 import { BrowserRouter } from 'react-router-dom'
 import { Provider } from 'react-redux'
-import { store } from './Redux/store.js'
+import { PersistGate } from 'redux-persist/integration/react'
+import { store, persistor } from './Redux/store.js'
 
+// PersistGate espera a que redux-persist recupere el estado guardado antes de mostrar la app.
+// Así App no arranca con la sesión vacía (y no manda al login a alguien que ya estaba logueado).
 createRoot(document.getElementById('root')).render(
   <Provider store={store}>
-    <BrowserRouter>
-      <StrictMode>
-        <App />
-      </StrictMode>
-    </BrowserRouter>
+    <PersistGate loading={null} persistor={persistor}>
+      <BrowserRouter>
+        <StrictMode>
+          <App />
+        </StrictMode>
+      </BrowserRouter>
+    </PersistGate>
   </Provider>
 )

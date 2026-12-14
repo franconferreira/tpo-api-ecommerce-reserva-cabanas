@@ -4,15 +4,15 @@ import { API_URL, conToken } from '../utils/api'
 
 const URL = `${API_URL}/api/admin/reservas`
 
-export const fetchAdminReservas = createAsyncThunk('adminReservas/fetchAdminReservas', async () => {
-  const { data } = await axios.get(URL, conToken())
+export const fetchAdminReservas = createAsyncThunk('adminReservas/fetchAdminReservas', async (_, { getState }) => {
+  const { data } = await axios.get(URL, conToken(getState().auth.token))
   return data
 })
 
 // En axios, el body de un DELETE va dentro de la configuración, en la propiedad data
-export const cancelarReservaAdmin = createAsyncThunk('adminReservas/cancelarReservaAdmin', async (cancelacion) => {
+export const cancelarReservaAdmin = createAsyncThunk('adminReservas/cancelarReservaAdmin', async (cancelacion, { getState }) => {
   const { id, mensajeCancelacion } = cancelacion
-  await axios.delete(`${URL}/${id}`, { ...conToken(), data: { mensajeCancelacion } })
+  await axios.delete(`${URL}/${id}`, { ...conToken(getState().auth.token), data: { mensajeCancelacion } })
   return { id, mensajeCancelacion }
 })
 

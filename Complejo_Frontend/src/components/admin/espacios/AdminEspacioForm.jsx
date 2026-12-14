@@ -2,13 +2,14 @@ import React, { useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import CampoFormulario from '../../ui/CampoFormulario'
 import textos from '../../../i18n/textos'
-import { crearEspacio, subirImagen } from '../../../Redux/adminEspaciosSlice'
+import { crearEspacio, subirImagen } from '../../../Redux/espaciosSlice'
 import { IMAGEN_POR_DEFECTO } from '../../../utils/constantes'
 import './AdminEspacioForm.css'
 
 function AdminEspacioForm({ idioma }) {
   const dispatch = useDispatch()
-  const errorSlice = useSelector((state) => state.adminEspacios.error)
+  const errorSlice = useSelector((state) => state.espacios.errorAdmin)
+  const token = useSelector((state) => state.auth.token) // subirImagen no es un thunk: se le pasa el token
   const [nombre, setNombre] = useState('')
   const [precioBase, setPrecioBase] = useState('')
   const [tipo, setTipo] = useState('CABANA')
@@ -35,7 +36,7 @@ function AdminEspacioForm({ idioma }) {
     const urls = []
     for (const archivo of archivos) {
       try {
-        urls.push(await subirImagen(archivo))
+        urls.push(await subirImagen(archivo, token))
       } catch {
         setError(t.errorSubir)
       }
